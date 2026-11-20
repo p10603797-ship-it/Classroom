@@ -1,0 +1,15 @@
+{
+  "name": "math-class",
+  "version": "1.0.0",
+  "description": "A first-person classroom game: you are the math teacher. Walk around and write on the chalkboard.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "vendor": "node tools/build-vendor.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "three": "0.186.1"
+  }
+}

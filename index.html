@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Math Teacher Classroom</title>
+<meta name="description" content="You are the math teacher. Walk around your classroom and write on the chalkboard with the chalk in your hand.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredericka+the+Great&amp;family=Patrick+Hand&amp;display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="view" aria-label="First-person view of the classroom"></canvas>
+
+  <!-- In-game overlay -->
+  <div id="hud" hidden>
+    <div id="crosshair" aria-hidden="true"></div>
+
+    <button id="btn-menu" class="round" type="button" aria-label="Pause and settings" title="Pause (Esc)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+    </button>
+    <button id="btn-back" class="pill" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Step back</span><kbd>E</kbd>
+    </button>
+
+    <aside id="lesson" aria-label="Lesson plan" hidden>
+      <button id="lesson-toggle" type="button" aria-expanded="true" title="Show or hide the lesson plan (L)">
+        <span class="lesson-heading">Lesson plan</span>
+        <span id="lesson-count">1 / 5</span>
+      </button>
+      <div id="lesson-body">
+        <p id="lesson-topic">Multiplication</p>
+        <p id="lesson-problem">7 × 8 = ?</p>
+        <p id="lesson-key">Answer key: <b id="lesson-answer">56</b></p>
+        <button id="lesson-next" type="button"><span id="lesson-next-label">Next problem</span><kbd>N</kbd></button>
+      </div>
+    </aside>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+    <div id="hint" aria-live="polite"></div>
+
+    <button id="btn-board" class="pill big" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      <span>Write on the board</span><kbd>E</kbd>
+    </button>
+
+    <div id="tray" role="toolbar" aria-label="Chalk tray" hidden>
+      <div class="tray-tools" id="tray-chalks"></div>
+      <span class="tray-gap" aria-hidden="true"></span>
+      <div class="tray-tools">
+        <button id="tool-eraser" class="tool" type="button" aria-label="Eraser" aria-pressed="false" title="Eraser (Q)">
+          <span class="eraser-shape" aria-hidden="true"></span><kbd>Q</kbd>
+        </button>
+        <button id="tool-undo" class="tool" type="button" aria-label="Undo" title="Undo (Z)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h9a6 6 0 010 12h-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><kbd>Z</kbd>
+        </button>
+        <button id="tool-wipe" class="tool" type="button" aria-label="Wipe the whole board" title="Wipe the whole board (C)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="12" width="16" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 8c2-2 3 2 5 0s3 2 5 0 2 1 2 1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><kbd>C</kbd>
+        </button>
+      </div>
+    </div>
+
+    <button id="pan-left" class="round pan" type="button" aria-label="Move left along the board" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="pan-right" class="round pan" type="button" aria-label="Move right along the board" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+
+    <div id="stick" aria-hidden="true"><div id="stick-knob"></div></div>
+  </div>
+
+  <div id="fade" aria-hidden="true"></div>
+
+  <!-- Start / pause screen -->
+  <section id="menu" class="screen" aria-labelledby="menu-title">
+    <div class="slate">
+      <p class="eyebrow" id="menu-eyebrow">Room 12 · First period</p>
+      <h1 id="menu-title">Math Class</h1>
+      <p class="lead" id="menu-lead">You're the teacher today. Walk your classroom and write on the board with the chalk in your hand.</p>
+
+      <div id="loading" role="status">
+        <div class="bar"><i id="loading-fill"></i></div>
+        <span id="loading-text">Unlocking the classroom…</span>
+      </div>
+      <button id="btn-start" class="chalk-button" type="button" disabled>Start class</button>
+
+      <div class="columns">
+        <div class="how">
+          <h2>How to teach</h2>
+          <ul class="keys for-mouse">
+            <li><span class="k"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span> Walk <small>(hold <kbd>Shift</kbd> to hurry)</small></li>
+            <li><span class="k"><kbd>Mouse</kbd></span> Look around</li>
+            <li><span class="k"><kbd>Hold click</kbd></span> Write, when you're at the board</li>
+            <li><span class="k"><kbd>E</kbd></span> Step up close for neat writing</li>
+            <li><span class="k"><kbd>1</kbd>–<kbd>5</kbd></span> Chalk colours</li>
+            <li><span class="k"><kbd>Q</kbd> <small>or</small> <kbd>Right click</kbd></span> Eraser</li>
+            <li><span class="k"><kbd>Z</kbd></span> Undo &nbsp; <span class="k"><kbd>C</kbd></span> Wipe the board</li>
+          </ul>
+          <ul class="keys for-touch">
+            <li><span class="k"><kbd>Left thumb</kbd></span> Walk</li>
+            <li><span class="k"><kbd>Right thumb</kbd></span> Look around</li>
+            <li><span class="k"><kbd>Write on the board</kbd></span> appears when you walk up to it</li>
+            <li><span class="k"><kbd>One finger</kbd></span> Write</li>
+            <li><span class="k"><kbd>Two fingers</kbd></span> Slide and zoom the view</li>
+          </ul>
+        </div>
+
+        <div class="options">
+          <h2>Your hand</h2>
+          <div class="option-row" id="opt-tones" role="radiogroup" aria-label="Skin tone"></div>
+          <div class="option-row seg" role="radiogroup" aria-label="Writing hand">
+            <button type="button" id="opt-right" role="radio" aria-checked="true">Right-handed</button>
+            <button type="button" id="opt-left" role="radio" aria-checked="false">Left-handed</button>
+          </div>
+          <h2>Settings</h2>
+          <label class="option-row slider for-mouse" for="opt-sens">
+            <span>Look speed</span>
+            <input id="opt-sens" type="range" min="0.3" max="2.5" step="0.05" value="1">
+          </label>
+          <div class="option-row seg">
+            <button type="button" id="opt-sound" aria-pressed="true">Sound on</button>
+            <button type="button" id="opt-fullscreen" class="for-mouse">Full screen</button>
+          </div>
+        </div>
+      </div>
+
+      <p class="credit">Classroom model: “Classroom” by Pino_156, used under CC BY 4.0.</p>
+    </div>
+  </section>
+
+  <!-- Shown if the game cannot run at all -->
+  <section id="trouble" class="screen" hidden>
+    <div class="slate">
+      <h1>Class is cancelled</h1>
+      <p class="lead" id="trouble-text"></p>
+      <button id="btn-retry" class="chalk-button" type="button">Try again</button>
+    </div>
+  </section>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

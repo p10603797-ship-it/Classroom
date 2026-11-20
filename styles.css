@@ -1,0 +1,777 @@
+/* Layout: one full-screen 3D view with a thin overlay. Menus are a framed
+   chalkboard; in-game controls are a wooden chalk tray and a paper lesson card. */
+:root {
+  --slate: #1b2823;
+  --slate-lit: #26382f;
+  --chalk: #f3f0e6;
+  --chalk-dim: #a9b8ad;
+  --chalk-yellow: #f6dc6b;
+  --wood: #a2713f;
+  --wood-dark: #5c3d25;
+  --paper: #f8f1dc;
+  --ink: #2c2a25;
+  --red-pen: #bf402c;
+  --glass: rgba(18, 27, 23, 0.74);
+  --glass-line: rgba(243, 240, 230, 0.32);
+
+  --font-chalk: 'Fredericka the Great', 'Chalkduster', 'Bradley Hand', 'Segoe Print', cursive;
+  --font-hand: 'Patrick Hand', 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive;
+  --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* Keep controls clear of notches and rounded screen corners. */
+  --edge-l: max(14px, env(safe-area-inset-left, 0px));
+  --edge-r: max(14px, env(safe-area-inset-right, 0px));
+  --edge-t: max(12px, env(safe-area-inset-top, 0px));
+  --edge-b: max(12px, env(safe-area-inset-bottom, 0px));
+
+  color-scheme: dark;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+/* `hidden` must win over the display values set further down. */
+[hidden] {
+  display: none !important;
+}
+
+body {
+  background: #0c110f;
+  color: var(--chalk);
+  font-family: var(--font-hand);
+  font-size: 18px;
+  line-height: 1.35;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--chalk-yellow);
+  outline-offset: 2px;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0.05em 0.42em;
+  border: 1.5px solid var(--glass-line);
+  border-radius: 5px;
+  font-family: var(--font-ui);
+  font-size: 0.68em;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+  white-space: nowrap;
+}
+
+svg {
+  width: 1.3em;
+  height: 1.3em;
+  flex: none;
+  fill: currentColor;
+}
+
+#app {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0c110f;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+#view {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+}
+
+#app.mode-board #view {
+  cursor: crosshair;
+}
+#app.mode-board.aim-board #view {
+  cursor: none; /* the chalk itself shows where you are */
+}
+#app.mode-walk.drag-look #view {
+  cursor: grab;
+}
+
+/* ---- in-game overlay ----------------------------------------------------- */
+
+#hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#hud > * {
+  pointer-events: auto;
+}
+
+#crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s, transform 0.15s;
+}
+#crosshair.on {
+  opacity: 0.8;
+}
+#crosshair.reach {
+  /* The chalk in your hand marks the spot instead. */
+  opacity: 0;
+  transform: scale(2.2);
+}
+
+.round,
+.pill {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  height: 44px;
+  border: 1.5px solid var(--glass-line);
+  background: var(--glass);
+  color: var(--chalk);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.round {
+  width: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+.pill {
+  padding: 0 16px 0 12px;
+  border-radius: 22px;
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+.pill.big {
+  height: 52px;
+  padding: 0 22px 0 18px;
+  border-radius: 26px;
+  border-color: var(--chalk-yellow);
+  font-size: 1.25rem;
+}
+.round:hover,
+.pill:hover {
+  background: rgba(38, 56, 47, 0.9);
+}
+.round:active,
+.pill:active {
+  transform: scale(0.96);
+}
+
+#btn-menu {
+  left: var(--edge-l);
+  top: var(--edge-t);
+}
+#btn-back {
+  left: calc(var(--edge-l) + 54px);
+  top: var(--edge-t);
+}
+#btn-board {
+  left: 50%;
+  bottom: calc(var(--edge-b) + 92px);
+  transform: translateX(-50%);
+}
+#btn-board:active {
+  transform: translateX(-50%) scale(0.96);
+}
+.pan {
+  top: 50%;
+  width: 52px;
+  height: 52px;
+  margin-top: -26px;
+}
+#pan-left {
+  left: var(--edge-l);
+}
+#pan-right {
+  right: var(--edge-r);
+}
+
+/* Hints and short messages */
+#hint,
+#toast {
+  position: absolute;
+  left: 50%;
+  max-width: min(92%, 640px);
+  padding: 6px 16px;
+  border-radius: 18px;
+  background: var(--glass);
+  color: var(--chalk);
+  font-size: 1.1rem;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+#hint {
+  bottom: calc(var(--edge-b) + 96px);
+}
+#app:not(.tray-open) #hint {
+  bottom: calc(var(--edge-b) + 18px);
+}
+#toast {
+  top: calc(var(--edge-t) + 4px);
+  border: 1.5px solid var(--glass-line);
+}
+#hint.on,
+#toast.on {
+  opacity: 1;
+}
+
+/* The chalk tray */
+#tray {
+  position: absolute;
+  left: 50%;
+  bottom: var(--edge-b);
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: calc(100% - var(--edge-l) - var(--edge-r));
+  padding: 6px 12px 7px;
+  border-top: 2px solid #c9995f;
+  border-radius: 9px;
+  background: linear-gradient(#a2713f, #7b5230 70%, #63401f);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5), inset 0 -3px 0 rgba(0, 0, 0, 0.25);
+  transform: translateX(-50%);
+}
+.tray-tools {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.tray-gap {
+  align-self: stretch;
+  width: 2px;
+  margin: 4px 8px;
+  border-radius: 1px;
+  background: rgba(0, 0, 0, 0.28);
+}
+.tool {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  width: 44px;
+  height: 58px;
+  padding: 0 0 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--chalk);
+  transition: transform 0.12s, background 0.12s;
+}
+.tool:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.tool[aria-pressed='true'] {
+  transform: translateY(-8px);
+  background: rgba(0, 0, 0, 0.22);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55);
+}
+.tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.tool kbd {
+  border-color: rgba(255, 255, 255, 0.4);
+  background: rgba(0, 0, 0, 0.25);
+  font-size: 0.6rem;
+}
+.tool svg {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 4px;
+}
+.chalk-stick {
+  width: 13px;
+  height: 36px;
+  border-radius: 3px 3px 4px 4px;
+  background: var(--stick, #fff);
+  box-shadow: inset -3px 0 0 rgba(0, 0, 0, 0.14), 0 2px 3px rgba(0, 0, 0, 0.35);
+  transform: rotate(-7deg);
+}
+.eraser-shape {
+  width: 30px;
+  height: 20px;
+  margin-bottom: 6px;
+  border-radius: 3px;
+  background: linear-gradient(#c08a52 0 45%, #46474b 45% 100%);
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.4);
+}
+#tool-wipe.armed {
+  background: var(--red-pen);
+  animation: armed 0.5s ease-in-out infinite alternate;
+}
+@keyframes armed {
+  to {
+    transform: translateY(-3px);
+  }
+}
+
+/* The lesson plan: an index card taped to the corner of the screen */
+#lesson {
+  position: absolute;
+  right: var(--edge-r);
+  top: var(--edge-t);
+  width: min(270px, 46vw);
+  padding: 12px 14px 12px;
+  border-radius: 3px;
+  background: var(--paper);
+  background-image: repeating-linear-gradient(transparent 0 27px, rgba(70, 110, 160, 0.16) 27px 28px);
+  color: var(--ink);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  transform: rotate(1.1deg);
+  transform-origin: top right;
+}
+#lesson::before {
+  /* tape */
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -9px;
+  width: 74px;
+  height: 20px;
+  margin-left: -37px;
+  background: rgba(246, 220, 107, 0.72);
+  transform: rotate(-2.5deg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+#lesson-toggle {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+}
+.lesson-heading {
+  font-family: var(--font-ui);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--red-pen);
+}
+#lesson-count {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+#lesson p {
+  margin: 0;
+}
+#lesson-topic {
+  margin-top: 6px !important;
+  font-size: 0.95rem;
+  opacity: 0.7;
+}
+#lesson-problem {
+  font-size: 1.55rem;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+#lesson-key {
+  margin-top: 4px !important;
+  font-size: 1rem;
+  color: var(--red-pen);
+}
+#lesson-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-top: 10px;
+  padding: 3px 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 1rem;
+}
+#lesson-next:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+#lesson-next kbd {
+  border-color: currentColor;
+}
+#lesson.collapsed #lesson-body {
+  display: none;
+}
+
+/* Touch thumb-stick */
+#stick {
+  position: absolute;
+  left: calc(var(--edge-l) + 76px);
+  top: auto;
+  bottom: calc(var(--edge-b) + 120px);
+  width: 112px;
+  height: 112px;
+  margin: -56px 0 0 -56px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  pointer-events: none !important;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+#stick:not(.active) {
+  margin-top: 0;
+  margin-bottom: -56px;
+}
+#app.touch.mode-walk #stick {
+  opacity: 0.45;
+}
+#stick.active {
+  bottom: auto;
+  opacity: 0.9 !important;
+}
+#stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  border-radius: 50%;
+  background: rgba(243, 240, 230, 0.75);
+}
+
+#fade {
+  position: absolute;
+  inset: 0;
+  background: #0c110f;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+#fade.on {
+  opacity: 1;
+}
+
+/* Show the right help for the device in use */
+#app.touch .for-mouse,
+#app:not(.touch) .for-touch,
+#app.touch .tool kbd,
+#app.touch .pill kbd,
+#app.touch #lesson-next kbd {
+  display: none;
+}
+
+/* ---- start / pause screen ----------------------------------------------- */
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--edge-t) var(--edge-r) var(--edge-b) var(--edge-l);
+  overflow-y: auto;
+  background: radial-gradient(ellipse at center, rgba(12, 17, 15, 0.5), rgba(8, 11, 10, 0.86));
+  touch-action: pan-y;
+  transition: opacity 0.3s;
+}
+.screen.leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.slate {
+  box-sizing: border-box;
+  width: min(900px, 100%);
+  padding: clamp(18px, 3.4vw, 36px) clamp(18px, 4vw, 44px) clamp(14px, 2.4vw, 24px);
+  border: 12px solid var(--wood);
+  border-color: #b17c47 #8a5c33 #6e4826 #9a6a3c;
+  border-radius: 5px;
+  background:
+    radial-gradient(ellipse at 22% 18%, rgba(243, 240, 230, 0.07), transparent 46%),
+    radial-gradient(ellipse at 78% 82%, rgba(243, 240, 230, 0.05), transparent 50%),
+    linear-gradient(160deg, var(--slate-lit), var(--slate));
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6), inset 0 0 0 2px rgba(0, 0, 0, 0.35), inset 0 0 40px rgba(0, 0, 0, 0.35);
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--chalk-yellow);
+  font-size: 1.05rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.slate h1 {
+  margin: 0.05em 0 0.1em;
+  font-family: var(--font-chalk);
+  font-size: clamp(2.5rem, 8.5vw, 4.6rem);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  text-shadow: 0 0 1px rgba(243, 240, 230, 0.6), 2px 2px 0 rgba(0, 0, 0, 0.18);
+  text-wrap: balance;
+}
+.lead {
+  max-width: 34em;
+  margin: 0 0 0.9em;
+  font-size: clamp(1.1rem, 2.2vw, 1.35rem);
+  color: var(--chalk);
+  text-wrap: pretty;
+}
+
+#loading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  color: var(--chalk-dim);
+  font-size: 1.05rem;
+}
+#loading .bar {
+  flex: none;
+  width: min(240px, 50%);
+  height: 12px;
+  padding: 2px;
+  border: 2px solid var(--chalk-dim);
+  border-radius: 10px;
+}
+#loading-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--chalk);
+  transition: width 0.2s;
+}
+#loading.done {
+  display: none;
+}
+
+.chalk-button {
+  padding: 0.28em 1.2em 0.34em;
+  border: 3px solid var(--chalk);
+  border-radius: 12px 16px 11px 15px / 14px 11px 16px 12px;
+  background: transparent;
+  color: var(--chalk);
+  font-family: var(--font-chalk);
+  font-size: clamp(1.4rem, 3.4vw, 1.9rem);
+  transition: background 0.15s, color 0.15s, transform 0.1s;
+}
+.chalk-button:hover:not(:disabled) {
+  background: var(--chalk);
+  color: var(--slate);
+}
+.chalk-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.chalk-button:disabled {
+  opacity: 0.35;
+  cursor: progress;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 8px clamp(18px, 4vw, 44px);
+  margin-top: clamp(14px, 2.4vw, 22px);
+  padding-top: clamp(10px, 2vw, 16px);
+  border-top: 2px dashed rgba(243, 240, 230, 0.25);
+}
+.slate h2 {
+  margin: 0 0 6px;
+  color: var(--chalk-yellow);
+  font-family: var(--font-hand);
+  font-size: 1.2rem;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.options h2:not(:first-child) {
+  margin-top: 14px;
+}
+.keys {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 1.12rem;
+}
+.keys li {
+  min-width: 0;
+}
+.keys .k {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 6px;
+}
+.keys small {
+  color: var(--chalk-dim);
+  font-size: 0.86em;
+}
+
+.option-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.tone {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 2px solid rgba(243, 240, 230, 0.35);
+  border-radius: 50%;
+  background: var(--tone);
+}
+.tone[aria-checked='true'] {
+  border-color: var(--chalk-yellow);
+  box-shadow: 0 0 0 2px var(--chalk-yellow);
+}
+.seg button {
+  padding: 2px 13px 3px;
+  border: 1.5px solid var(--glass-line);
+  border-radius: 15px;
+  background: transparent;
+  color: var(--chalk);
+  font-size: 1.02rem;
+}
+.seg button[aria-checked='true'],
+.seg button[aria-pressed='true'] {
+  border-color: var(--chalk);
+  background: var(--chalk);
+  color: var(--slate);
+}
+.slider span {
+  min-width: 6.2em;
+  font-size: 1.05rem;
+}
+.slider input {
+  flex: 1;
+  min-width: 90px;
+  accent-color: var(--chalk-yellow);
+}
+
+.credit {
+  margin: clamp(12px, 2vw, 18px) 0 0;
+  color: var(--chalk-dim);
+  font-size: 0.92rem;
+}
+
+/* ---- small screens -------------------------------------------------------- */
+
+@media (max-width: 720px) {
+  body {
+    font-size: 16px;
+  }
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .slate {
+    border-width: 8px;
+  }
+  #lesson {
+    width: min(210px, 52vw);
+    padding: 10px 11px;
+  }
+  #lesson-problem {
+    font-size: 1.25rem;
+  }
+  .tool {
+    width: 38px;
+  }
+  .tray-gap {
+    margin: 4px 4px;
+  }
+  #tray {
+    padding: 5px 7px 6px;
+  }
+}
+
+/* Narrow phones: the Step back button shrinks to its arrow */
+@media (max-width: 520px) {
+  #btn-back {
+    width: 44px;
+    padding: 0;
+  }
+  #btn-back span {
+    display: none;
+  }
+  #lesson {
+    width: min(210px, 50vw);
+  }
+}
+
+/* Phones held sideways: little height to spare */
+@media (max-height: 460px) {
+  .screen {
+    place-items: start center;
+  }
+  .lead {
+    margin-bottom: 0.5em;
+  }
+  #lesson {
+    width: min(230px, 34vw);
+    padding: 8px 11px 9px;
+  }
+  #lesson-topic,
+  #lesson-key {
+    font-size: 0.85rem;
+  }
+  #lesson-problem {
+    font-size: 1.1rem;
+  }
+  #lesson-next {
+    margin-top: 5px;
+    font-size: 0.9rem;
+  }
+  .tool {
+    height: 50px;
+  }
+  .chalk-stick {
+    height: 30px;
+  }
+  #hint,
+  #btn-board {
+    bottom: calc(var(--edge-b) + 76px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
