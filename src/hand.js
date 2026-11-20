@@ -129,7 +129,8 @@ export class Hand {
   // target:   world-space point on the board to reach for, or null to rest
   // normal:   world-space direction pointing from the room into the board
   // touching: true while the chalk is pressed against the board
-  // motion:   { bob: walk-cycle phase, moving: 0..1, lookX, lookY: recent turning }
+  // motion:   { bob: walk-cycle phase, moving: 0..1, lookX/lookY: how far (in
+  //             metres) the resting hand should trail behind a turn of the head }
   update(dt, camera, { target = null, normal = null, touching = false, motion = null } = {}) {
     const k = (rate) => 1 - Math.exp(-rate * dt);
     this.reach += ((target ? 1 : 0) - this.reach) * k(target ? 13 : 9);
@@ -147,8 +148,8 @@ export class Hand {
     rest.tip.set(0.46 * tanX * restDepth * (0.75 + 0.25 * narrow), -0.4 * tanY * restDepth, -restDepth);
     if (motion) {
       // The hand lags a little behind quick turns and bobs with each step.
-      this.swayX += ((motion.lookX || 0) - this.swayX) * k(10);
-      this.swayY += ((motion.lookY || 0) - this.swayY) * k(10);
+      this.swayX += ((motion.lookX || 0) - this.swayX) * k(12);
+      this.swayY += ((motion.lookY || 0) - this.swayY) * k(12);
       const moving = motion.moving || 0;
       rest.tip.x += Math.cos(motion.bob) * 0.006 * moving - this.swayX * side;
       rest.tip.y += Math.abs(Math.sin(motion.bob)) * -0.012 * moving + this.swayY;

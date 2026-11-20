@@ -3,7 +3,11 @@
 A small first-person game: **you are the math teacher**. Walk around your
 classroom and write on the chalkboard with the chalk in your hand.
 
-![Writing on the chalkboard](docs/screenshot.png)
+![Walking the classroom with chalk in hand](docs/screenshot.jpg)
+
+| At the board | The view from the front |
+| --- | --- |
+| ![Writing on the chalkboard](docs/writing.jpg) | ![Looking out over the desks](docs/classroom.jpg) |
 
 ## Play
 
@@ -20,6 +24,10 @@ npm start
 then open <http://localhost:8080>. Any other static file server works just as
 well, for example `python3 -m http.server 8080`. To put it online, publish the
 repository with GitHub Pages (or any static host): no configuration needed.
+
+It needs a browser with WebGL 2. It has been tested in Chromium (the engine of
+Chrome and Edge) with keyboard, mouse and touch input; Firefox and Safari use
+the same standard features but have not been checked.
 
 ## Controls
 
@@ -92,6 +100,21 @@ Two ideas do most of the work:
   tiles that store how much chalk is at each spot. A shader breaks that amount
   up against a fine grain texture, the way chalk only catches on the high
   points of a real board.
+
+### Hosts that will not serve `.glb` files
+
+Some hosts only serve text, scripts and images. For those, the game can read
+the very same model as base64 text. Make the text copy:
+
+```bash
+base64 -w0 assets/classroom.glb > assets/classroom.glb.txt
+```
+
+and point the page at it in `index.html`:
+
+```html
+<div id="app" data-model="assets/classroom.glb.txt">
+```
 
 ### Updating three.js
 

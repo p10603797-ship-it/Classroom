@@ -14,8 +14,10 @@ const BODY_MAX_Y = 1.75;
 // otherwise snag anyone walking alongside it).
 const NOT_SOLID = new Set(['ground', 'ceilling', 'Rideau', 'Chrome', 'Chrome_0']);
 
-export async function loadWorld({ renderer, scene, quality, onProgress }) {
-  const gltf = await loadModel(onProgress);
+// modelUrl is optional: the page can point the game at another copy of the
+// model (see loadModel for the formats understood).
+export async function loadWorld({ renderer, scene, quality, onProgress, modelUrl = MODEL_URL }) {
+  const gltf = await loadModel(modelUrl, onProgress);
   const root = gltf.scene;
   root.scale.setScalar(MODEL_SCALE);
   root.updateMatrixWorld(true);
@@ -74,7 +76,15 @@ export async function loadWorld({ renderer, scene, quality, onProgress }) {
   return { root, collision };
 }
 
-function loadModel(onProgress) {
+// Downloads and parses the model. Two forms of the file are understood:
+//   *.glb      the model itself
+//   *.glb.txt  the same bytes written out as base64 text, for hosts that
+//              only serve text and images
+async function loadModel(url, onProgress) {
+  const base64 = /\.txt($|[?#])/.test(url);
+  let bytes = await download(url, base64 ? Math.ceil(MODEL_BYTES / 3) * 4 : MODEL_BYTES, onProgress);
+  if (base64) bytes = decodeBase64(bytes);
+
   const loader = new THREE.GLTFLoader();
   // Decode the model's built-in textures with ordinary image elements. The
   // loader's default route fetches "blob:" addresses, which locked-down pages
@@ -90,16 +100,66 @@ function loadModel(onProgress) {
     };
   });
   return new Promise((resolve, reject) => {
-    loader.load(
-      MODEL_URL,
-      resolve,
-      (event) => {
-        const total = event.total || MODEL_BYTES;
-        if (onProgress) onProgress(Math.min(1, event.loaded / total));
-      },
-      (error) => reject(error instanceof Error ? error : new Error('The classroom model could not be loaded.')),
+    loader.parse(bytes.buffer, '', resolve, (error) =>
+      reject(error instanceof Error ? error : new Error('The classroom model could not be read.')),
     );
   });
+}
+
+// Fetches a file as bytes, reporting progress (0..1) as it arrives.
+async function download(url, expectedBytes, onProgress) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`The classroom model could not be downloaded (${response.status}).`);
+  if (!response.body || !response.body.getReader) return new Uint8Array(await response.arrayBuffer());
+
+  // The length header describes the bytes on the wire, which can be fewer
+  // than the bytes we receive if the server compresses, so never trust it
+  // to be smaller than what we expect.
+  const total = Math.max(Number(response.headers.get('content-length')) || 0, expectedBytes);
+  const reader = response.body.getReader();
+  const chunks = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.length;
+    if (onProgress) onProgress(Math.min(1, received / total));
+  }
+  const bytes = new Uint8Array(received);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return bytes;
+}
+
+// Turns base64 text (as raw ASCII bytes) back into the bytes it encodes.
+function decodeBase64(text) {
+  const value = new Uint8Array(128).fill(255);
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  for (let i = 0; i < alphabet.length; i++) value[alphabet.charCodeAt(i)] = i;
+
+  // Ignore padding and any trailing line break.
+  let end = text.length;
+  while (end > 0 && (text[end - 1] === 61 || text[end - 1] <= 32)) end--;
+
+  const out = new Uint8Array(Math.floor((end * 3) / 4));
+  let o = 0;
+  let i = 0;
+  for (; i + 4 <= end; i += 4) {
+    const n = (value[text[i]] << 18) | (value[text[i + 1]] << 12) | (value[text[i + 2]] << 6) | value[text[i + 3]];
+    out[o++] = n >>> 16;
+    out[o++] = (n >>> 8) & 255;
+    out[o++] = n & 255;
+  }
+  if (end - i >= 2) {
+    const n = (value[text[i]] << 18) | (value[text[i + 1]] << 12) | (end - i === 3 ? value[text[i + 2]] << 6 : 0);
+    out[o++] = n >>> 16;
+    if (end - i === 3) out[o++] = (n >>> 8) & 255;
+  }
+  return out;
 }
 
 function tuneMaterial(material, kind, maxAnisotropy) {

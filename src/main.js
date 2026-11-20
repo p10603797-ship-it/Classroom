@@ -26,6 +26,25 @@ const DEG = Math.PI / 180;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const SMALL_SCREEN = window.matchMedia('(max-width: 720px), (max-height: 460px)');
 
+// ---- fonts ---------------------------------------------------------------------------
+
+// The chalk and handwriting fonts come from Google Fonts. They are requested
+// from here, not from a <link> in the page, because a stylesheet link makes
+// the browser hold back this script until it has loaded - and the game must
+// start even where that host is slow or blocked. Until (or unless) the fonts
+// arrive, the system's own handwriting fonts are used.
+const fontsReady = new Promise((resolve) => {
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = 'https://fonts.googleapis.com/css2?family=Fredericka+the+Great&family=Patrick+Hand&display=swap';
+  link.onload = () => {
+    Promise.all([document.fonts.load('40px "Patrick Hand"'), document.fonts.load('40px "Fredericka the Great"')]).then(resolve, resolve);
+  };
+  link.onerror = resolve;
+  window.setTimeout(resolve, 2500); // never wait long
+  document.head.append(link);
+});
+
 // ---- settings (remembered between visits) ----------------------------------------
 
 const SETTINGS_KEY = 'math-class-settings';
@@ -66,6 +85,7 @@ const game = {
   walked: 0,
   strokeMetres: 0,
   scratch: 0,
+  turn: { x: 0, y: 0 }, // how far the view turned since the last frame
   lesson: { problems: [], index: 0 },
 };
 
@@ -137,7 +157,15 @@ async function boot() {
   new ResizeObserver(resize).observe(document.getElementById('app'));
 
   ui.setLoading(0);
-  world = await loadWorld({ renderer, scene, quality, onProgress: (f) => ui.setLoading(f) });
+  // The page may name another copy of the model with <div id="app" data-model="...">.
+  const custom = document.getElementById('app').dataset.model;
+  world = await loadWorld({
+    renderer,
+    scene,
+    quality,
+    onProgress: (f) => ui.setLoading(f),
+    modelUrl: custom ? new URL(custom, document.baseURI).href : undefined,
+  });
   ui.setLoading(1);
 
   board = new Chalkboard({ scene, renderer, pixelsPerMetre: coarse ? 640 : 800 });
@@ -199,14 +227,13 @@ async function boot() {
 
 // The date, in the top right corner of the board, as teachers do.
 async function writeDateOnBoard() {
-  const font = '"Patrick Hand"';
-  try {
-    await Promise.race([document.fonts.load(`40px ${font}`), new Promise((resolve) => setTimeout(resolve, 1500))]);
-  } catch {
-    /* fall back to the system's handwriting font */
-  }
+  await fontsReady;
   const date = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-  board.writeText(date, BOARD.width - 0.14, 0.2, { size: 0.085, font: `${font}, "Segoe Print", "Bradley Hand", cursive`, strength: 0.62 });
+  board.writeText(date, BOARD.width - 0.14, 0.2, {
+    size: 0.085,
+    font: '"Patrick Hand", "Segoe Print", "Bradley Hand", cursive',
+    strength: 0.62,
+  });
 }
 
 // ---- modes ---------------------------------------------------------------------------
@@ -252,6 +279,7 @@ function pause() {
   game.chalkDown = false;
   game.heldEraser = false;
   game.pan = 0;
+  game.glide = null;
   setMode('paused');
   releaseMouse();
   sound.stopScratch();
@@ -527,6 +555,9 @@ function onLook(dx, dy, source) {
   // Steadier hand while the chalk is on the board.
   if (board.drawing) scale *= 0.55;
   player.look(-dx * scale, -dy * scale);
+  // Remember the turn so the hand can trail a little behind it.
+  game.turn.x += dx * scale;
+  game.turn.y += dy * scale;
   if (game.chalkDown) sampleAim(performance.now());
 }
 
@@ -756,8 +787,16 @@ function update(dt, time) {
       target,
       normal: INTO_BOARD,
       touching: board.drawing,
-      motion: { bob: player.stride, moving: game.mode === 'walk' ? player.bob : 0 },
+      motion: {
+        bob: player.stride,
+        moving: game.mode === 'walk' ? player.bob : 0,
+        // 1.2 cm of trailing for each radian per second of turning
+        lookX: clamp((game.turn.x / Math.max(dt, 0.004)) * 0.012, -0.05, 0.05),
+        lookY: clamp((game.turn.y / Math.max(dt, 0.004)) * 0.012, -0.04, 0.04),
+      },
     });
+    game.turn.x = 0;
+    game.turn.y = 0;
 
     // Chalk sound and dust follow how fast the chalk is moving.
     const speed = dt > 0 ? game.strokeMetres / dt : 0;
@@ -825,8 +864,9 @@ function updateHud(time) {
   if (game.mode === 'walk') {
     if (input.locked) {
       if (game.inReach) hint = 'Hold <kbd>click</kbd> to write · <kbd>E</kbd> for a close-up';
-      else if (game.nearBoard) hint = '<kbd>E</kbd> Step up to the board';
+      // First things first: a newcomer learns to walk before anything else.
       else if (game.walked < 1.5 && fresh) hint = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk · move the mouse to look';
+      else if (game.nearBoard) hint = '<kbd>E</kbd> Step up to the board';
     } else if (!input.touch && fresh && !game.nearBoard) {
       hint = 'Click the room to look with the mouse · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk';
     }
