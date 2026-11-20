@@ -241,13 +241,6 @@ export class Hand {
     this.root.visible = this.visible;
   }
 
-  // Where the chalk tip currently is, in world space (for dust and shadows).
-  getTipWorld(out) {
-    out.copy(this.grip.tip).multiplyScalar(this.handGroup.scale.x).applyQuaternion(this.handGroup.quaternion).add(this.handGroup.position);
-    out.x *= this.flip.scale.x;
-    return out.applyMatrix4(this.root.matrix);
-  }
-
   render(renderer, camera) {
     if (!this.visible) return;
     renderer.clearDepth();

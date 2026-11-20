@@ -76,6 +76,19 @@ export async function loadWorld({ renderer, scene, quality, onProgress }) {
 
 function loadModel(onProgress) {
   const loader = new THREE.GLTFLoader();
+  // Decode the model's built-in textures with ordinary image elements. The
+  // loader's default route fetches "blob:" addresses, which locked-down pages
+  // (strict content security policies, some embeds) refuse.
+  loader.register((parser) => {
+    const images = new THREE.TextureLoader(parser.options.manager);
+    return {
+      name: 'classroom_image_textures',
+      loadTexture(index) {
+        const source = parser.json.textures[index].source;
+        return source === undefined ? null : parser.loadTextureImage(index, source, images);
+      },
+    };
+  });
   return new Promise((resolve, reject) => {
     loader.load(
       MODEL_URL,

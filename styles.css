@@ -19,8 +19,8 @@
   --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
   /* Keep controls clear of notches and rounded screen corners. */
-  --edge-l: max(14px, env(safe-area-inset-left, 0px));
-  --edge-r: max(14px, env(safe-area-inset-right, 0px));
+  --edge-l: max(16px, env(safe-area-inset-left, 0px));
+  --edge-r: max(16px, env(safe-area-inset-right, 0px));
   --edge-t: max(12px, env(safe-area-inset-top, 0px));
   --edge-b: max(12px, env(safe-area-inset-bottom, 0px));
 
@@ -31,6 +31,12 @@ html,
 body {
   height: 100%;
   margin: 0;
+}
+
+/* If a host page pads the root (for a phone's notch), keep that padding
+   inside the 100% height instead of adding to it. */
+html {
+  box-sizing: border-box;
 }
 
 /* `hidden` must win over the display values set further down. */
@@ -90,6 +96,7 @@ svg {
   background: #0c110f;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
   touch-action: none;
 }
 
@@ -688,6 +695,13 @@ svg {
   margin: clamp(12px, 2vw, 18px) 0 0;
   color: var(--chalk-dim);
   font-size: 0.92rem;
+}
+.credit a {
+  color: inherit;
+  text-underline-offset: 2px;
+}
+.credit a:hover {
+  color: var(--chalk);
 }
 
 /* ---- small screens -------------------------------------------------------- */

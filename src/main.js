@@ -279,7 +279,7 @@ function releaseMouse() {
 // Step up to the board: the camera glides to a straight-on view and the
 // pointer is freed so it can move the chalk directly.
 function enterBoard() {
-  if (game.mode !== 'walk' || game.glide) return;
+  if (game.mode !== 'walk' || game.glide || game.cutAt) return;
   if (!game.nearBoard) {
     ui.toast('Walk up to the chalkboard first.');
     return;
@@ -300,8 +300,6 @@ function enterBoard() {
   releaseMouse();
   // On a small screen the lesson card would cover the writing; fold it away.
   if (SMALL_SCREEN.matches) ui.toggleLesson(false);
-  setBoardCamera();
-  finishGlide();
 }
 
 function exitBoard() {
@@ -322,12 +320,10 @@ function exitBoard() {
   startGlide();
   setMode('walk');
   if (!input.touch) input.lock();
-  player.applyTo(camera);
-  finishGlide();
 }
 
-// A glide remembers where the camera was; finishGlide() records where it is
-// going (the camera has just been placed there) and the frame loop blends.
+// A glide remembers where the camera is now. For the next moment the frame
+// loop blends from there to wherever the new mode puts the camera.
 function startGlide() {
   game.glide = {
     t: 0,
@@ -336,10 +332,6 @@ function startGlide() {
     toPosition: new THREE.Vector3(),
     toQuaternion: new THREE.Quaternion(),
   };
-}
-function finishGlide() {
-  game.glide.toPosition.copy(camera.position);
-  game.glide.toQuaternion.copy(camera.quaternion);
 }
 
 function setBoardCamera() {
@@ -741,7 +733,6 @@ function update(dt, time) {
   camera.updateMatrixWorld(true);
 
   if (playing) {
-    game.strokeMetres = 0;
     sampleAim(time);
 
     // Is the teacher close enough to step up to the board?
@@ -777,6 +768,8 @@ function update(dt, time) {
     if (board.drawing && game.strokeMetres > 0) {
       dust.emit(handTarget, tool.kind === 'eraser' ? '#e9e6dc' : tool.color, game.strokeMetres, tool.kind === 'eraser');
     }
+    // Distance is added up by sampleAim (also between frames); start afresh.
+    game.strokeMetres = 0;
   }
 
   if (game.wipeArmedUntil && time > game.wipeArmedUntil) {
@@ -877,6 +870,7 @@ function adaptQuality(dt) {
 window.mathClass = {
   game,
   settings,
+  sound,
   get player() {
     return player;
   },

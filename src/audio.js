@@ -8,11 +8,17 @@ const CHIME_START = ['E5', 'C5', 'D5', 'G4'];
 const CHIME_END = ['G4', 'D5', 'E5', 'C5'];
 
 export class Sound {
-  constructor() {
+  // `context` is only passed in by tests (to render the sounds offline);
+  // normally the audio context is created on the first click, see unlock().
+  constructor(context = null) {
     this.ctx = null;
     this.muted = false;
     this.volume = 0.9;
     this.scratch = { chalk: 0, eraser: 0 };
+    if (context) {
+      this.ctx = context;
+      this.#build();
+    }
   }
 
   // Browsers only allow sound after the player has clicked or tapped.
@@ -85,7 +91,7 @@ export class Sound {
   // The eraser landing on the board.
   thud() {
     if (!this.ctx) return;
-    this.#burst({ type: 'lowpass', frequency: 260, q: 0.7, gain: 0.3, attack: 0.002, decay: 0.09, at: this.ctx.currentTime });
+    this.#burst({ type: 'lowpass', frequency: 300, q: 0.7, gain: 0.75, attack: 0.002, decay: 0.1, at: this.ctx.currentTime });
   }
 
   // A footstep on floorboards; faster walking is a little louder.
@@ -122,7 +128,7 @@ export class Sound {
   // A soft tick for buttons.
   click() {
     if (!this.ctx) return;
-    this.#burst({ type: 'bandpass', frequency: 1800, q: 2, gain: 0.12, attack: 0.001, decay: 0.03, at: this.ctx.currentTime });
+    this.#burst({ type: 'bandpass', frequency: 1800, q: 2, gain: 0.3, attack: 0.001, decay: 0.035, at: this.ctx.currentTime });
   }
 
   // The school chime: `ending` plays the second half (class dismissed).

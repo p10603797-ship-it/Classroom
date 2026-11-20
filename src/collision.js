@@ -216,10 +216,6 @@ export class CollisionMap {
     return top + (bottom - top) * fz;
   }
 
-  isFree(x, z, radius) {
-    return this.distance(x, z) >= radius;
-  }
-
   // Pushes `pos` ({x, z}) out of anything it overlaps. Returns true when it
   // ends up in a valid spot.
   resolve(pos, radius) {

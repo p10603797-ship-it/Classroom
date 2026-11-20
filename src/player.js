@@ -61,7 +61,7 @@ export class Player {
     this.bob += (walking - this.bob) * (1 - Math.exp(-9 * dt));
     if (this.speed > 0.25) {
       const before = this.stride;
-      this.stride += dt * Math.PI * (1.25 + this.speed * 0.42);
+      this.stride += dt * Math.PI * (1.5 + this.speed * 0.5);
       // A foot lands at the bottom of each bob.
       if (Math.floor(before / Math.PI + 0.5) !== Math.floor(this.stride / Math.PI + 0.5) && this.onStep) {
         this.onStep(this.speed);

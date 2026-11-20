@@ -96,10 +96,6 @@ export class UI {
     }, 320);
   }
 
-  get menuOpen() {
-    return !this.menu.hidden && !this.menu.classList.contains('leaving');
-  }
-
   showTrouble(message) {
     this.menu.hidden = true;
     this.hud.hidden = true;
