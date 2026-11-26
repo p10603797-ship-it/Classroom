@@ -27,7 +27,8 @@ export class Player {
   }
 
   // moveX: strafe (-1 left .. 1 right), moveY: -1 back .. 1 forward.
-  update(dt, moveX, moveY, hurry) {
+  // `obstacles` are moving circles ({x, z, r}) to keep out of, e.g. students.
+  update(dt, moveX, moveY, hurry, obstacles = null) {
     let len = Math.hypot(moveX, moveY);
     if (len > 1) {
       moveX /= len;
@@ -52,7 +53,7 @@ export class Player {
 
     const beforeX = this.position.x;
     const beforeZ = this.position.z;
-    this.collision.move(this.position, this.velocity.x * dt, this.velocity.z * dt, PLAYER.radius);
+    this.collision.move(this.position, this.velocity.x * dt, this.velocity.z * dt, PLAYER.radius, obstacles);
     const travelled = Math.hypot(this.position.x - beforeX, this.position.z - beforeZ);
     this.speed = dt > 0 ? travelled / dt : 0;
 

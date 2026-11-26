@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "start": "node tools/serve.mjs",
-    "vendor": "node tools/build-vendor.mjs"
+    "vendor": "node tools/build-vendor.mjs",
+    "students": "node tools/build-students.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

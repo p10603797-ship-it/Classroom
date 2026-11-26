@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Student build</title>
+<!-- GLTFExporter and BufferGeometryUtils import 'three': point them at the
+     game's own bundle so everything shares one copy of three.js. -->
+<script type="importmap">{ "imports": { "three": "../vendor/three.bundle.min.js" } }</script>
+</head>
+<body>
+<p>Run <code>npm run students</code> to use this page.</p>
+<script type="module">
+  import { build } from './build-students.js';
+  window.buildStudents = build;
+  window.ready = true;
+</script>
+</body>
+</html>

@@ -21,6 +21,8 @@ export class CollisionMap {
     this.sdf = null; // signed distance to the nearest obstacle, in metres
     this.reachable = null; // cells the player can actually get to
     this.bounds = null; // optional hard limits, see setBounds()
+    this.circles = null; // moving obstacles during a move() call
+    this.from = null;
   }
 
   // Hard outer limits. The distance field already keeps the player inside the
@@ -237,14 +239,18 @@ export class CollisionMap {
   }
 
   // Moves `pos` by (dx, dz), sliding along whatever is in the way.
-  move(pos, dx, dz, radius) {
+  // `circles` ([{x, z, r}]) are moving obstacles such as students: `pos` may
+  // not move deeper into one, though it can always back out of one.
+  move(pos, dx, dz, radius, circles = null) {
     const dist = Math.hypot(dx, dz);
     if (dist === 0) return;
     const steps = Math.max(1, Math.ceil(dist / (this.cell * 1.5)));
     const sx = dx / steps;
     const sz = dz / steps;
     const trial = { x: 0, z: 0 };
+    this.circles = circles && circles.length ? circles : null;
     for (let i = 0; i < steps; i++) {
+      this.from = pos;
       trial.x = pos.x + sx;
       trial.z = pos.z + sz;
       if (this.#accept(trial, radius)) {
@@ -269,6 +275,18 @@ export class CollisionMap {
       }
       break;
     }
+    this.circles = null;
+  }
+
+  // Overlap with the moving obstacles: how far `p` is inside the deepest one
+  // (0 when clear of them all).
+  #circleDepth(p, radius) {
+    let deepest = 0;
+    for (const c of this.circles) {
+      const depth = c.r + radius - Math.hypot(p.x - c.x, p.z - c.z);
+      if (depth > deepest) deepest = depth;
+    }
+    return deepest;
   }
 
   #accept(trial, radius) {
@@ -282,6 +300,29 @@ export class CollisionMap {
         trial.z = z;
         if (this.distance(x, z) < radius - 0.01) return false;
       }
+    }
+    if (this.circles) {
+      const start = this.#circleDepth(this.from, radius);
+      if (start <= 0.001) {
+        // Slide round the outside of any circle the step would enter.
+        for (let k = 0; k < 3 && this.#circleDepth(trial, radius) > 0.001; k++) {
+          for (const c of this.circles) {
+            const dx = trial.x - c.x;
+            const dz = trial.z - c.z;
+            const d = Math.hypot(dx, dz);
+            const want = c.r + radius + 0.002;
+            if (d >= want) continue;
+            if (d < 1e-6) return false;
+            trial.x = c.x + (dx / d) * want;
+            trial.z = c.z + (dz / d) * want;
+          }
+          if (this.distance(trial.x, trial.z) < radius - 0.01) return false;
+        }
+        // Never let the slide carry the body further than the step itself.
+        if (Math.hypot(trial.x - this.from.x, trial.z - this.from.z) > this.cell * 2) return false;
+      }
+      const depth = this.#circleDepth(trial, radius);
+      if (depth > 0.001 && depth >= start - 1e-6) return false;
     }
     return true;
   }

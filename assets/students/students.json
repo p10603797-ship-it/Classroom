@@ -1,0 +1,44 @@
+{
+  "characters": [
+    {
+      "id": "shino",
+      "kind": "girl",
+      "file": "shino.glb",
+      "bytes": 1860676
+    },
+    {
+      "id": "shibu",
+      "kind": "girl",
+      "file": "shibu.glb",
+      "bytes": 1896708
+    },
+    {
+      "id": "fumiriya",
+      "kind": "boy",
+      "file": "fumiriya.glb",
+      "bytes": 1996380
+    }
+  ],
+  "credits": [
+    {
+      "credit": "Sendagaya Shino, VRoid Studio sample model by pixiv (VRoid Project)",
+      "licence": "CC0 1.0",
+      "url": "https://raw.githubusercontent.com/madjin/vrm-samples/HEAD/vroid/beta/Sendagaya_Shino.vrm"
+    },
+    {
+      "credit": "Sendagaya Shibu, VRoid Studio sample model by pixiv (VRoid Project)",
+      "licence": "CC0 1.0",
+      "url": "https://raw.githubusercontent.com/madjin/vrm-samples/HEAD/vroid/beta/Sendagaya_Shibu.vrm"
+    },
+    {
+      "credit": "Sakurada Fumiriya, VRoid Studio sample model by pixiv (VRoid Project)",
+      "licence": "CC0 1.0",
+      "url": "https://raw.githubusercontent.com/madjin/vrm-samples/HEAD/vroid/beta/Sakurada_Fumiriya.vrm"
+    },
+    {
+      "credit": "Universal Animation Library by Quaternius",
+      "licence": "CC0 1.0",
+      "url": "https://raw.githubusercontent.com/NafisRayan/Animate-Rigged-Humanoid-No-Blender/HEAD/Universal%20Animation%20Library%5BStandard%5D/Universal%20Animation%20Library%5BStandard%5D/Unreal-Godot/UAL1_Standard.glb"
+    }
+  ]
+}

@@ -4,6 +4,7 @@
 import * as THREE from './three.js';
 import { MODEL_URL, MODEL_BYTES, MODEL_SCALE, ROOM, SUN_DIRECTION } from './config.js';
 import { CollisionMap } from './collision.js';
+import { cutDoorway, makeDoor, buildHallway, findSeats } from './building.js';
 
 // Height band (metres) in which geometry blocks a walking person.
 const BODY_MIN_Y = 0.12;
@@ -17,11 +18,19 @@ const NOT_SOLID = new Set(['ground', 'ceilling', 'Rideau', 'Chrome', 'Chrome_0']
 // modelUrl is optional: the page can point the game at another copy of the
 // model (see loadModel for the formats understood).
 export async function loadWorld({ renderer, scene, quality, onProgress, modelUrl = MODEL_URL }) {
-  const gltf = await loadModel(modelUrl, onProgress);
+  const gltf = await loadGLTF(modelUrl, MODEL_BYTES, onProgress);
   const root = gltf.scene;
   root.scale.setScalar(MODEL_SCALE);
   root.updateMatrixWorld(true);
   scene.add(root);
+
+  // Make the room something people can walk into: a doorway, a door that
+  // opens, and a hallway outside.
+  cutDoorway(root);
+  const door = makeDoor(root);
+  const hallway = buildHallway(root);
+  scene.add(hallway);
+  const seats = findSeats(root);
 
   const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const seen = new Set();
@@ -72,17 +81,21 @@ export async function loadWorld({ renderer, scene, quality, onProgress, modelUrl
   addLights(scene, renderer, quality);
   addSky(scene);
 
+  // The door leaf counts as closed for walking: the teacher stays in the room.
+  if (door) solid.push(door.leaf);
   const collision = buildCollision(solid);
-  return { root, collision };
+  return { root, collision, door, hallway, seats };
 }
 
-// Downloads and parses the model. Two forms of the file are understood:
+// Downloads and parses a glTF model. Two forms of the file are understood:
 //   *.glb      the model itself
 //   *.glb.txt  the same bytes written out as base64 text, for hosts that
 //              only serve text and images
-async function loadModel(url, onProgress) {
+// `expectedBytes` (the .glb's size) keeps the progress bar honest when the
+// server does not say how big the file is.
+export async function loadGLTF(url, expectedBytes, onProgress) {
   const base64 = /\.txt($|[?#])/.test(url);
-  let bytes = await download(url, base64 ? Math.ceil(MODEL_BYTES / 3) * 4 : MODEL_BYTES, onProgress);
+  let bytes = await download(url, base64 ? Math.ceil(expectedBytes / 3) * 4 : expectedBytes, onProgress);
   if (base64) bytes = decodeBase64(bytes);
 
   const loader = new THREE.GLTFLoader();

@@ -1,0 +1,81 @@
+{
+  "about": "Sources for the student characters and their animations. tools/build-students.mjs downloads these (checking the checksums), converts them, and writes assets/students/. The sources are not committed; the converted files are.",
+  "sources": {
+    "shino": {
+      "file": "Sendagaya_Shino.vrm",
+      "url": "https://raw.githubusercontent.com/madjin/vrm-samples/HEAD/vroid/beta/Sendagaya_Shino.vrm",
+      "sha256": "1e177c1a7b14f783a9c48395831db8616260d3bddd4154cb2784b779adca49b5",
+      "credit": "Sendagaya Shino, VRoid Studio sample model by pixiv (VRoid Project)",
+      "licence": "CC0 1.0"
+    },
+    "shibu": {
+      "file": "Sendagaya_Shibu.vrm",
+      "url": "https://raw.githubusercontent.com/madjin/vrm-samples/HEAD/vroid/beta/Sendagaya_Shibu.vrm",
+      "sha256": "b7bcad5e5890abc4d7c65f9afc31da2445db03197d44f1ec10447f9db5abeaff",
+      "credit": "Sendagaya Shibu, VRoid Studio sample model by pixiv (VRoid Project)",
+      "licence": "CC0 1.0"
+    },
+    "fumiriya": {
+      "file": "Sakurada_Fumiriya.vrm",
+      "url": "https://raw.githubusercontent.com/madjin/vrm-samples/HEAD/vroid/beta/Sakurada_Fumiriya.vrm",
+      "sha256": "d8fb05f33e377df028cb6b9d58c441ce68326c41fa23f6c735d40c65ae3dc710",
+      "credit": "Sakurada Fumiriya, VRoid Studio sample model by pixiv (VRoid Project)",
+      "licence": "CC0 1.0"
+    },
+    "ual1": {
+      "file": "UAL1_Standard.glb",
+      "url": "https://raw.githubusercontent.com/NafisRayan/Animate-Rigged-Humanoid-No-Blender/HEAD/Universal%20Animation%20Library%5BStandard%5D/Universal%20Animation%20Library%5BStandard%5D/Unreal-Godot/UAL1_Standard.glb",
+      "sha256": "69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997",
+      "credit": "Universal Animation Library by Quaternius",
+      "licence": "CC0 1.0"
+    }
+  },
+  "characters": [
+    {
+      "id": "shino",
+      "source": "shino",
+      "kind": "girl"
+    },
+    {
+      "id": "shibu",
+      "source": "shibu",
+      "kind": "girl"
+    },
+    {
+      "id": "fumiriya",
+      "source": "fumiriya",
+      "kind": "boy"
+    }
+  ],
+  "clips": {
+    "idle": {
+      "from": "ual1",
+      "clip": "Idle_Loop"
+    },
+    "walk": {
+      "from": "ual1",
+      "clip": "Walk_Loop"
+    },
+    "sitDown": {
+      "from": "ual1",
+      "clip": "Sitting_Enter"
+    },
+    "sitIdle": {
+      "from": "ual1",
+      "clip": "Sitting_Idle_Loop"
+    },
+    "sitTalk": {
+      "from": "ual1",
+      "clip": "Sitting_Talking_Loop"
+    },
+    "standUp": {
+      "from": "ual1",
+      "clip": "Sitting_Exit"
+    }
+  },
+  "textureSize": 512,
+  "simplify": {
+    "_HAIR_0\\d$": 0.42,
+    "Body_00_SKIN$": 0.6
+  }
+}

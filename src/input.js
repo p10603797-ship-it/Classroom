@@ -33,6 +33,7 @@ export class Input {
     this.lookTouch = { id: null, x: 0, y: 0 };
     this.dragLook = { id: null, x: 0, y: 0 };
     this.pointers = new Map(); // board mode: active touches
+    this.tap = null; // a press that may turn out to be a tap
     this.drawId = null;
     this.panMouse = null;
     this.gesture = null;
@@ -161,7 +162,10 @@ export class Input {
 
   #lockChange() {
     this.locked = document.pointerLockElement === this.canvas;
-    if (this.locked) this.lockedAt = performance.now();
+    if (this.locked) {
+      this.lockedAt = performance.now();
+      this.firstMove = true;
+    }
     if (!this.locked && (this.buttons.primary || this.buttons.secondary)) {
       this.buttons.primary = false;
       this.buttons.secondary = false;
@@ -173,8 +177,12 @@ export class Input {
   #lockedMove(e) {
     if (!this.locked || this.mode !== 'walk') return;
     // The first movement after capture often carries a stale jump from
-    // wherever the pointer used to be.
+    // wherever the pointer used to be (and on a busy device it can arrive
+    // late), so ignore early movement and a large first jump.
     if (performance.now() - this.lockedAt < 120) return;
+    const first = this.firstMove;
+    this.firstMove = false;
+    if (first && Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) > 40) return;
     // Browsers also occasionally report one huge bogus jump mid-game.
     const dx = Math.max(-200, Math.min(200, e.movementX || 0));
     const dy = Math.max(-200, Math.min(200, e.movementY || 0));
@@ -219,12 +227,14 @@ export class Input {
           this.lookTouch.id = e.pointerId;
           this.lookTouch.x = e.clientX;
           this.lookTouch.y = e.clientY;
+          this.#tapStart(e);
         }
       } else if (e.button === 0 && this.dragLook.id === null) {
         // No pointer lock: hold the mouse button and drag to look around.
         this.dragLook.id = e.pointerId;
         this.dragLook.x = e.clientX;
         this.dragLook.y = e.clientY;
+        this.#tapStart(e);
         if (this.on.walkClick) this.on.walkClick();
       }
       return;
@@ -309,6 +319,14 @@ export class Input {
   }
 
   #pointerUp(e) {
+    // A quick touch or click that barely moved is a tap (e.g. on a student).
+    const tap = this.tap;
+    if (tap && tap.id === e.pointerId) {
+      this.tap = null;
+      if (this.mode === 'walk' && performance.now() - tap.t < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12 && this.on.tap) {
+        this.on.tap(e.clientX, e.clientY);
+      }
+    }
     if (e.pointerId === this.joy.id) this.#endJoy();
     if (e.pointerId === this.lookTouch.id) this.lookTouch.id = null;
     if (e.pointerId === this.dragLook.id) this.dragLook.id = null;
@@ -319,6 +337,10 @@ export class Input {
       this.drawId = null;
       this.on.boardUp();
     }
+  }
+
+  #tapStart(e) {
+    this.tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
   }
 
   #wheel(e) {

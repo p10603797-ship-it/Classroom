@@ -116,6 +116,44 @@ export class Sound {
     osc.stop(t + 0.15);
   }
 
+  // A chair dragged across the floorboards. `level` 0..1 (distance fades it).
+  scrape(level = 1) {
+    if (!this.ctx || level <= 0.01) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const length = 0.32 + Math.random() * 0.18;
+    // Juddering legs: noise through a resonant band whose pitch wobbles.
+    const source = ctx.createBufferSource();
+    source.buffer = this.noise;
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.value = 6;
+    const base = 520 + Math.random() * 260;
+    band.frequency.setValueAtTime(base, t);
+    for (let k = 1; k <= 6; k++) band.frequency.linearRampToValueAtTime(base * (k % 2 ? 1.35 : 0.85), t + (length * k) / 6);
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(0, t);
+    amp.gain.linearRampToValueAtTime(0.5 * level, t + 0.04);
+    amp.gain.setValueAtTime(0.42 * level, t + length * 0.8);
+    amp.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    source.connect(band).connect(amp).connect(this.master);
+    source.start(t, Math.random() * 1.5);
+    source.stop(t + length + 0.05);
+    this.#burst({ type: 'lowpass', frequency: 180, q: 0.8, gain: 0.25 * level, attack: 0.01, decay: length, at: t });
+  }
+
+  // The classroom door: a soft creak as it opens, a latch click as it shuts.
+  door(opening, level = 1) {
+    if (!this.ctx || level <= 0.01) return;
+    const t = this.ctx.currentTime;
+    if (opening) {
+      this.#burst({ type: 'bandpass', frequency: 900, q: 8, gain: 0.12 * level, attack: 0.2, decay: 0.5, at: t });
+    } else {
+      this.#burst({ type: 'lowpass', frequency: 260, q: 0.8, gain: 0.55 * level, attack: 0.002, decay: 0.12, at: t + 0.02 });
+      this.#burst({ type: 'bandpass', frequency: 2600, q: 3, gain: 0.18 * level, attack: 0.001, decay: 0.03, at: t + 0.03 });
+    }
+  }
+
   // Wiping the whole board.
   wipe() {
     if (!this.ctx) return;

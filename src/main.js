@@ -11,7 +11,7 @@
 //   paused - the pause screen
 
 import * as THREE from './three.js';
-import { BOARD, PLAYER, SPAWN, CHALK_COLORS } from './config.js';
+import { BOARD, PLAYER, SPAWN, CHALK_COLORS, DOOR } from './config.js';
 import { loadWorld } from './world.js';
 import { Chalkboard } from './chalkboard.js';
 import { Hand } from './hand.js';
@@ -21,6 +21,8 @@ import { Sound } from './audio.js';
 import { UI } from './ui.js';
 import { ChalkDust } from './dust.js';
 import { makeLesson } from './lessons.js';
+import { Students } from './students.js';
+import { loadCast } from './cast.js';
 
 const DEG = Math.PI / 180;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -87,6 +89,10 @@ const game = {
   scratch: 0,
   turn: { x: 0, y: 0 }, // how far the view turned since the last frame
   lesson: { problems: [], index: 0 },
+  // The current problem from the class's point of view: once the teacher
+  // has written (and paused), hands go up.
+  question: { since: 0, strokes: 0, lastStroke: 0, asked: false },
+  callTarget: null, // a student with a hand up, in the teacher's sights
 };
 
 const canvas = document.getElementById('view');
@@ -128,6 +134,7 @@ let hand;
 let player;
 let dust;
 let input;
+let students = null; // null if the student models could not be loaded
 
 const coarse = window.matchMedia('(pointer: coarse)').matches;
 const quality = {
@@ -135,6 +142,10 @@ const quality = {
   shadowMapSize: coarse ? 1024 : 2048,
   maxPixelRatio: coarse ? 1.75 : 2,
   pixelRatio: 1,
+  // Students cast real sunlight shadows on computers; phones make do with
+  // the soft shadow under each student.
+  studentShadows: !coarse,
+  classSize: coarse ? 10 : 16,
 };
 
 // ---- boot ----------------------------------------------------------------------------
@@ -157,19 +168,47 @@ async function boot() {
   new ResizeObserver(resize).observe(document.getElementById('app'));
 
   ui.setLoading(0);
-  // The page may name another copy of the model with <div id="app" data-model="...">.
-  const custom = document.getElementById('app').dataset.model;
-  world = await loadWorld({
-    renderer,
-    scene,
-    quality,
-    onProgress: (f) => ui.setLoading(f),
-    modelUrl: custom ? new URL(custom, document.baseURI).href : undefined,
-  });
+  // The page may name another copy of the model with <div id="app" data-model="...">,
+  // and a different file ending for the students with data-students-suffix.
+  const app = document.getElementById('app');
+  const custom = app.dataset.model;
+  const progress = { room: 0, students: 0 };
+  const showProgress = () => ui.setLoading(progress.room * 0.5 + progress.students * 0.5);
+  let cast;
+  [world, cast] = await Promise.all([
+    loadWorld({
+      renderer,
+      scene,
+      quality,
+      onProgress: (f) => {
+        progress.room = f;
+        showProgress();
+      },
+      modelUrl: custom ? new URL(custom, document.baseURI).href : undefined,
+    }),
+    // The class is welcome but not essential: without it the teacher can
+    // still teach an empty room.
+    loadCast({
+      suffix: app.dataset.studentsSuffix || '',
+      shadows: quality.studentShadows,
+      onProgress: (f) => {
+        progress.students = f;
+        showProgress();
+      },
+    }).catch((error) => {
+      console.error(error);
+      progress.students = 1;
+      return null;
+    }),
+  ]);
   ui.setLoading(1);
 
   board = new Chalkboard({ scene, renderer, pixelsPerMetre: coarse ? 640 : 800 });
-  board.onChange = () => ui.setCanUndo(board.canUndo);
+  board.onChange = () => {
+    ui.setCanUndo(board.canUndo);
+    game.question.strokes += 1;
+    game.question.lastStroke = performance.now();
+  };
   hand = new Hand({ environment: scene.environment });
   hand.setSkinTone(settings.tone);
   hand.setLeftHanded(settings.leftHanded);
@@ -177,6 +216,7 @@ async function boot() {
   player = new Player(world.collision);
   player.onStep = (speed) => sound.step(speed);
   world.collision.computeReachable(SPAWN.x, SPAWN.z, PLAYER.radius);
+  if (cast) students = new Students({ scene, world, cast, onEvent: onStudentEvent });
 
   input = new Input({
     canvas,
@@ -187,6 +227,7 @@ async function boot() {
       buttons: onButtons,
       lockChange: onLockChange,
       lockError: onLockError,
+      tap: onTap,
       walkClick: () => {
         // No mouse capture yet (it was refused, or lost): try again.
         if (game.mode === 'walk' && !input.touch) input.lock();
@@ -260,6 +301,10 @@ function startClass() {
   sound.setMuted(settings.muted);
   sound.chime(false);
   newLesson();
+  if (students) {
+    students.arrive(quality.classSize);
+    window.setTimeout(() => ui.toast('Your class is on its way up the stairs.', 3200), 1400);
+  }
   player.position.x = SPAWN.x;
   player.position.z = SPAWN.z;
   player.yaw = SPAWN.yaw;
@@ -441,7 +486,47 @@ function newLesson() {
   game.lesson.problems = makeLesson();
   game.lesson.index = 0;
   ui.setLesson(game.lesson.problems[0], 0, game.lesson.problems.length);
+  newQuestion();
 }
+
+// A new problem: the class waits to see it on the board.
+function newQuestion() {
+  game.question = { since: performance.now(), strokes: 0, lastStroke: 0, asked: false };
+  if (students) students.lowerHands();
+}
+
+function currentProblem() {
+  return game.lesson.problems[game.lesson.index] || null;
+}
+
+// Hands go up a few seconds after the teacher stops writing (or after a
+// while even if nothing is written).
+function maybeRaiseHands(now) {
+  const q = game.question;
+  if (!students || q.asked || !currentProblem() || board.drawing) return;
+  const wrote = q.strokes > 0 && now - q.lastStroke > 3200;
+  const waited = now - q.since > 25000;
+  if ((wrote || waited) && students.seatedCount >= 3) {
+    q.asked = true;
+    if (students.raiseHands() > 0) sound.click();
+  }
+}
+
+function callOn(student) {
+  const problem = currentProblem();
+  const { text } = students.callOn(student, problem);
+  say(student, text, 3.4);
+  game.callTarget = null;
+}
+
+function onTap(x, y) {
+  if (!students || game.mode !== 'walk' || !students.handsUp) return;
+  const rect = canvas.getBoundingClientRect();
+  tapRay.setFromCamera(new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1), camera);
+  const student = students.pick(tapRay.ray.origin, tapRay.ray.direction);
+  if (student) callOn(student);
+}
+const tapRay = new THREE.Raycaster();
 
 function nextProblem() {
   const lesson = game.lesson;
@@ -449,18 +534,81 @@ function nextProblem() {
   if (lesson.index >= total) {
     newLesson();
     sound.chime(false);
+    if (students) students.arrive(quality.classSize);
     ui.toast('A new class comes in.');
     return;
   }
   lesson.index += 1;
   if (lesson.index < total) {
     ui.setLesson(lesson.problems[lesson.index], lesson.index, total);
+    newQuestion();
     sound.click();
   } else {
+    if (students) students.lowerHands();
     ui.setLessonDone(total);
     sound.chime(true);
+    if (students && students.count) {
+      students.dismiss();
+      ui.toast('Class dismissed! Your students pack up and leave.', 3000);
+    }
   }
   ui.toggleLesson(true);
+}
+
+// ---- the class ------------------------------------------------------------------------
+
+function onStudentEvent(kind, student) {
+  if (kind === 'excuse') say(student, pickOne(['Excuse me!', 'Sorry, can I get past?', 'Excuse me, sensei!']));
+  if (kind === 'chair') sound.scrape(hearing(student.x, student.z));
+  if (kind === 'doorOpen') sound.door(true, hearing(DOOR.insideX, DOOR.centerZ));
+  if (kind === 'doorClose') window.setTimeout(() => sound.door(false, hearing(DOOR.insideX, DOOR.centerZ)), 650);
+}
+
+// How loud something at (x, z) sounds to the teacher (0..1).
+function hearing(x, z) {
+  const d = Math.hypot(x - camera.position.x, z - camera.position.z);
+  return clamp(1.6 / (1 + d * 0.55), 0.06, 1) * 0.8;
+}
+
+// Speech bubbles over students' heads.
+const bubbles = [];
+function say(student, text, seconds = 2.4) {
+  const i = bubbles.findIndex((b) => b.student === student);
+  if (i >= 0) {
+    bubbles[i].el.remove();
+    bubbles.splice(i, 1);
+  }
+  const el = document.createElement('div');
+  el.className = 'bubble';
+  el.textContent = text;
+  el.hidden = true; // until it has been placed
+  document.getElementById('hud').append(el);
+  bubbles.push({ student, text, el, until: performance.now() + seconds * 1000 });
+}
+
+const bubblePoint = new THREE.Vector3();
+function placeBubbles(time) {
+  const rect = canvas.getBoundingClientRect();
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i];
+    const head = b.student.body.bones.head;
+    const gone = time > b.until || !students.list.includes(b.student) || !head;
+    if (gone) {
+      b.el.remove();
+      bubbles.splice(i, 1);
+      continue;
+    }
+    head.getWorldPosition(bubblePoint);
+    bubblePoint.y += 0.3;
+    bubblePoint.project(camera);
+    const visible = bubblePoint.z < 1 && Math.abs(bubblePoint.x) < 1.1 && Math.abs(bubblePoint.y) < 1.1;
+    b.el.hidden = !visible || game.mode === 'paused';
+    b.el.style.transform = `translate(${((bubblePoint.x + 1) / 2) * rect.width}px, ${((1 - bubblePoint.y) / 2) * rect.height}px) translate(-50%, -100%)`;
+  }
+}
+
+function pickOne(list) {
+  return list[Math.floor(Math.random() * list.length)];
 }
 
 // ---- options ---------------------------------------------------------------------------
@@ -563,6 +711,11 @@ function onLook(dx, dy, source) {
 
 function onButtons(buttons) {
   if (game.mode !== 'walk') return;
+  // Clicking on a student with a hand up calls on them.
+  if (buttons.primary && !game.chalkDown && !game.inReach && game.callTarget) {
+    callOn(game.callTarget);
+    return;
+  }
   game.heldEraser = buttons.secondary;
   game.chalkDown = buttons.primary || buttons.secondary;
   if (!game.chalkDown) endStroke();
@@ -742,7 +895,7 @@ function update(dt, time) {
   if (game.mode === 'walk' && !game.cutAt) {
     if (!game.glide) {
       const axis = input.axis();
-      player.update(dt, axis.x, axis.y, input.hurry);
+      player.update(dt, axis.x, axis.y, input.hurry, students ? students.obstacles : null);
       game.walked += player.speed * dt;
     }
     player.applyTo(camera);
@@ -762,6 +915,36 @@ function update(dt, time) {
     if (glide.t >= 1) game.glide = null;
   }
   camera.updateMatrixWorld(true);
+
+  // The door, the class, and the sunlight shadows they cast.
+  let shadowsChanged = world.door ? world.door.update(dt) : false;
+  if (students && playing && !game.cutAt) {
+    const atBoard = game.mode === 'board';
+    students.update(
+      dt,
+      {
+        x: atBoard ? game.view.x : player.position.x,
+        z: atBoard ? BOARD.z - 0.45 : player.position.z,
+        eyeY: camera.position.y,
+        present: true,
+      },
+      board.drawing ? handTarget : null,
+    );
+    if (students.chairsMoving || (quality.studentShadows && (students.moving || game.studentsMoved))) shadowsChanged = true;
+    // One more update after everyone has settled, so the last pose is in.
+    game.studentsMoved = students.moving;
+  }
+  if (shadowsChanged && renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
+  if (students && playing && !game.cutAt) {
+    maybeRaiseHands(time);
+    // Who the teacher is looking at, if anyone has a hand up.
+    game.callTarget = null;
+    if (game.mode === 'walk' && students.handsUp && !game.inReach) {
+      player.eye(eye);
+      player.forward(gaze);
+      game.callTarget = students.pick(eye, gaze);
+    }
+  }
 
   if (playing) {
     sampleAim(time);
@@ -819,6 +1002,7 @@ function update(dt, time) {
   dust.update(dt);
   board.update();
   updateHud(time);
+  if (students) placeBubbles(time);
 }
 
 // In board mode the hand follows the pointer a little way past the edge of
@@ -862,7 +1046,11 @@ function updateHud(time) {
   const fresh = time - game.modeSince < 9000;
   let hint = null;
   if (game.mode === 'walk') {
-    if (input.locked) {
+    if (game.callTarget) {
+      hint = input.touch ? `Tap ${game.callTarget.name} to hear the answer` : `<kbd>Click</kbd> to call on ${game.callTarget.name}`;
+    } else if (students && students.handsUp && !game.inReach && time - game.question.since < 60000 && !board.drawing) {
+      hint = input.touch ? 'Hands are up! Tap a student to call on them' : 'Hands are up! Look at a student and <kbd>click</kbd> to call on them';
+    } else if (input.locked) {
       if (game.inReach) hint = 'Hold <kbd>click</kbd> to write · <kbd>E</kbd> for a close-up';
       // First things first: a newcomer learns to walk before anything else.
       else if (game.walked < 1.5 && fresh) hint = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk · move the mouse to look';
@@ -925,6 +1113,9 @@ window.mathClass = {
   },
   get input() {
     return input;
+  },
+  get students() {
+    return students;
   },
   camera,
   scene,

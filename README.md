@@ -1,7 +1,9 @@
 # Math Class
 
-A small first-person game: **you are the math teacher**. Walk around your
-classroom and write on the chalkboard with the chalk in your hand.
+A small first-person game: **you are the math teacher**. Your class comes up
+the stairs, along the hallway and in through the door, finds their desks and
+sits down. Walk around the classroom, write on the chalkboard with the chalk in
+your hand, and call on the students who put their hands up.
 
 ![Walking the classroom with chalk in hand](docs/screenshot.jpg)
 
@@ -43,6 +45,7 @@ the same standard features but have not been checked.
 | Eraser | `Q`, or hold the right mouse button | Tap the eraser |
 | Undo | `Z` | Tap undo |
 | Wipe the whole board | `C` twice | Tap wipe twice |
+| Call on a student with a hand up | Look at them and click | Tap them |
 | Next problem on the lesson plan | `N` (`L` hides the card) | Tap the card |
 | Pause | `Esc` | Pause button |
 | Sound on/off, full screen | `M`, `F` | Pause screen |
@@ -51,6 +54,18 @@ The pause screen also has look speed, left- or right-handed writing and a
 choice of skin tone for the hand.
 
 ## What's in it
+
+- A class of students in Japanese school uniforms. They arrive one after
+  another from the stairwell, walk the hallway, come in through the door
+  (which opens for them and closes behind the last one), find their own desk,
+  pull the chair out and sit down. They follow the lesson: they watch you, or
+  the board while you write, glance at their notes, blink, chat now and then.
+  A few seconds after you write a problem and stop, some put their hands up;
+  call on one and they answer (not always correctly; the answer key is on
+  your lesson card). They step round you if you are in the way, and say
+  "Excuse me!" if you block the door. After the last problem the class is
+  dismissed: they stand up, tuck their chairs in and leave, and a new class
+  comes in when you start the next lesson.
 
 - The classroom model, lit with sunlight through the windows and real-time
   shadows.
@@ -65,6 +80,33 @@ choice of skin tone for the hand.
 - Sound made entirely in the browser: chalk, eraser, footsteps on the
   floorboards and the school chime.
 
+## The students
+
+The three student characters are VRoid Studio sample models by pixiv
+(Sendagaya Shino, Sendagaya Shibu, Sakurada Fumiriya), which pixiv released
+under CC0. Every student is one of them with their own hair colour, skin tone
+and height. Their walking, standing and sitting animations come from
+Quaternius's Universal Animation Library (also CC0), moved onto the VRoid
+skeletons.
+
+The sources are large (15-19 MB each, with no animations), so the game uses
+converted copies in `assets/students/` (about 2 MB each): animations added,
+unused face shapes removed, hair and body simplified, textures shrunk to WebP,
+draw calls merged. To rebuild them (needs Node.js and Playwright):
+
+```bash
+npm install
+npm install --no-save playwright && npx playwright install chromium
+npm run students
+```
+
+`tools/students.manifest.json` lists the sources with their download addresses
+and checksums; `tools/build-students.mjs` downloads them into `tools/sources/`
+(not committed) and converts them with `tools/build-students.js` and
+`tools/retarget.js` in a headless browser.
+
+Without the student files the game still runs, with an empty classroom.
+
 ## How it is put together
 
 ```
@@ -73,6 +115,10 @@ styles.css        look of the overlay
 assets/           the classroom model (classroom.glb)
 src/
   main.js         game loop and modes (menu, walking, at the board, paused)
+  students.js     the class: arriving, finding seats, sitting, hands up, leaving
+  cast.js         the students' bodies: looks, animation, head turning, hands
+  navigation.js   path finding for students on the collision grid
+  building.js     the doorway, the swinging door, the hallway, the seats
   config.js       measurements taken from the model, and tuning values
   world.js        loads the model; lights, shadows, sky; builds the collision map
   collision.js    2D collision map + distance field generated from the model
@@ -86,7 +132,8 @@ src/
   ui.js           the HTML overlay
   three.js        single import point for three.js
 vendor/           three.js, bundled into one file
-tools/            local web server, and the script that rebuilds vendor/
+tools/            local web server, the script that rebuilds vendor/, and the
+                  student converter (build-students.*, retarget.js)
 ```
 
 Two ideas do most of the work:
@@ -133,11 +180,23 @@ board, collision map and so on).
 
 ## Credits
 
+- Students: VRoid Studio sample models "Sendagaya Shino", "Sendagaya Shibu"
+  and "Sakurada Fumiriya" by pixiv (VRoid Project), released under CC0 1.0
+  (see pixiv's pages for
+  [Shino](https://vroid.pixiv.help/hc/en-us/articles/360013482714),
+  [Shibu](https://vroid.pixiv.help/hc/en-us/articles/360012381793) and
+  [Fumiriya](https://vroid.pixiv.help/hc/en-us/articles/360014788554); the
+  licence is also written into each model file). These are older samples;
+  pixiv's newer sample models (AvatarSample_A and later) have different terms
+  and are not used here. Converted copies in `assets/students/`.
+- Student animations: [Universal Animation Library](https://quaternius.com)
+  by Quaternius, CC0 1.0, retargeted onto the students.
 - Classroom model: ["Classroom"](https://sketchfab.com/3d-models/classroom-d4553cc2008242849214e4cbf8ad8551)
   by [Pino_156](https://sketchfab.com/titi_156), licensed under
-  [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). The file is used
-  unmodified; the game adjusts a few materials (glass, curtains, ceiling
-  lights) when it loads.
+  [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). The file itself
+  is unchanged; when it loads, the game adjusts a few materials (glass,
+  curtains, ceiling lights), cuts a doorway into the wall behind the door so
+  the door can open, and adds a hallway outside it.
 - [three.js](https://threejs.org) (MIT License), bundled in `vendor/`.
 - Fonts: Fredericka the Great and Patrick Hand (SIL Open Font License), loaded
   from Google Fonts.
