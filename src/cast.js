@@ -16,7 +16,7 @@
 //   update(dt)
 
 import * as THREE from './three.js';
-import { CHAIR } from './config.js';
+import { CHAIR, DOOR } from './config.js';
 import { loadGLTF } from './world.js';
 
 const BASE = new URL('../assets/students/', import.meta.url);
@@ -28,6 +28,10 @@ const HAIR = {
 };
 // Gentle variations on skin tone (multipliers on the painted skin).
 const SKIN = ['#ffffff', '#fff6ee', '#f7e9dc', '#f0dccb', '#e6cdb8'];
+// How brightly a student glows in the hallway, where nothing lights them
+// (see #hallwayLight): as bright as the hallway's walls, which are drawn at
+// 0.74 of their colour, and only a little darker than in the room's shade.
+const HALL_GLOW = 0.74;
 
 const Y = new THREE.Vector3(0, 1, 0);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -162,6 +166,9 @@ class Body {
       if (o.morphTargetDictionary && o.morphTargetDictionary.blink !== undefined) this.blinkers.push(o);
     });
     this.materials = [...copies.values()];
+    // How each one is lit in the classroom, to come back to from the hallway.
+    this.roomLight = this.materials.map((m) => ({ color: m.color.clone(), glow: m.emissiveIntensity }));
+    this.hallway = 0; // 0 in the classroom, 1 in the hallway
 
     // A skinned mesh is culled (and left out of shadows) by a sphere worked
     // out once, in whatever pose it was in at the time. A head that has since
@@ -184,6 +191,9 @@ class Body {
       const bone = this.model.getObjectByName(name);
       if (bone) this.bones[humanoid] = bone;
     }
+    // No clip moves the eyes, so nothing puts them back between frames: keep
+    // their rest pose for #turnHead to start from.
+    this.eyes = [this.bones.leftEye, this.bones.rightEye].filter(Boolean).map((bone) => ({ bone, rest: bone.quaternion.clone() }));
 
     // Animation.
     this.mixer = new THREE.AnimationMixer(this.model);
@@ -219,6 +229,11 @@ class Body {
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.model);
     for (const m of this.materials) m.dispose();
+    // Every skinned mesh has its own copy of the skeleton, and with it a
+    // bone texture on the graphics card.
+    this.model.traverse((o) => {
+      if (o.isSkinnedMesh) o.skeleton.dispose();
+    });
   }
 
   // ---- what the director asks for -------------------------------------------------
@@ -308,6 +323,24 @@ class Body {
     this.#blink(dt);
     this.#turnHead(dt);
     this.#raiseHand(dt);
+    this.#hallwayLight();
+  }
+
+  // The hallway has no windows, and its surfaces are drawn evenly lit by
+  // hand. But past the end of the classroom nothing there stops the sun, so a
+  // student would walk along it in full sunlight. In the hallway a body is
+  // lit evenly too: no light from the scene (diffuse colour black), only its
+  // own glow, turned up to the hallway's brightness. It fades across the
+  // doorway, so nobody changes in a single step.
+  #hallwayLight() {
+    const f = smooth(clamp((DOOR.wallX + 0.15 - this.object.position.x) / 0.5, 0, 1));
+    if (f === this.hallway) return; // nothing to change
+    this.hallway = f;
+    this.materials.forEach((m, i) => {
+      const room = this.roomLight[i];
+      m.color.copy(room.color).multiplyScalar(1 - f);
+      m.emissiveIntensity = room.glow + (HALL_GLOW - room.glow) * f;
+    });
   }
 
   // The library's sit-down and stand-up lean far forward, as if there were
@@ -369,6 +402,9 @@ class Body {
     const L = this.look;
     const head = this.bones.head;
     const neck = this.bones.neck;
+    // The eyes turn from rest each frame (they have no animation to reset
+    // them, so otherwise every frame's turn would add to the last).
+    for (const eye of this.eyes) eye.bone.quaternion.copy(eye.rest);
     if (!head || !neck) return;
     let wantYaw = 0;
     let wantPitch = 0;
@@ -398,9 +434,7 @@ class Body {
     applyWorldTurn(neck, q5.identity().slerp(worldTurn, 0.35));
     applyWorldTurn(head, q5.identity().slerp(worldTurn, 0.65));
     // Whatever the neck and head could not turn, the eyes make up a little.
-    for (const eye of [this.bones.leftEye, this.bones.rightEye]) {
-      if (eye) applyWorldTurn(eye, q5.identity().slerp(worldTurn, 0.15));
-    }
+    for (const eye of this.eyes) applyWorldTurn(eye.bone, q5.identity().slerp(worldTurn, 0.15));
   }
 
   // A hand up for a question: the right arm lifts, straight up, slightly

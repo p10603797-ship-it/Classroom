@@ -32,7 +32,9 @@ export class Chalkboard {
     this.history = [];
     this.spare = []; // recycled snapshot canvases
     this.stamps = new Map();
-    this.onChange = null; // called when anything is drawn or removed
+    // Called when anything is drawn or removed, with what happened: 'chalk'
+    // or 'erase' (a finished stroke), 'wipe' or 'undo'.
+    this.onChange = null;
 
     const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     this.tooth = makeToothTexture(anisotropy);
@@ -176,7 +178,7 @@ export class Chalkboard {
     if (!s) return;
     this.#curve(s.midX, s.midY, s.lastX, s.lastY, s.lastX, s.lastY);
     this.stroke = null;
-    if (this.onChange) this.onChange();
+    if (this.onChange) this.onChange(s.eraser ? 'erase' : 'chalk');
   }
 
   get drawing() {
@@ -200,7 +202,7 @@ export class Chalkboard {
       tile.ctx.clearRect(0, 0, tile.w, tile.h);
       tile.dirty = true;
     }
-    if (this.onChange) this.onChange();
+    if (this.onChange) this.onChange('wipe');
   }
 
   // Takes back the most recent stroke (or wipe). Returns false if there is
@@ -220,7 +222,7 @@ export class Chalkboard {
       tile.dirty = true;
       this.spare.push(copy);
     }
-    if (this.onChange) this.onChange();
+    if (this.onChange) this.onChange('undo');
     return true;
   }
 

@@ -33,7 +33,9 @@ export class Input {
     this.lookTouch = { id: null, x: 0, y: 0 };
     this.dragLook = { id: null, x: 0, y: 0 };
     this.pointers = new Map(); // board mode: active touches
-    this.tap = null; // a press that may turn out to be a tap
+    // Presses that may turn out to be taps, by pointer: both thumbs can be
+    // down at once (stick and look), and each may be a tap.
+    this.taps = new Map();
     this.drawId = null;
     this.panMouse = null;
     this.gesture = null;
@@ -132,6 +134,7 @@ export class Input {
     this.panMouse = null;
     this.gesture = null;
     this.pointers.clear();
+    this.taps.clear();
     if (this.drawId !== null) {
       this.drawId = null;
       if (this.on.boardUp) this.on.boardUp();
@@ -223,6 +226,9 @@ export class Input {
           this.joy.ox = e.clientX;
           this.joy.oy = e.clientY;
           this.#showStick(e.clientX - rect.left, e.clientY - rect.top);
+          // A quick touch here may also be a tap on a raised hand. A tap
+          // barely moves the stick, so walking is not disturbed.
+          this.#tapStart(e);
         } else if (this.lookTouch.id === null) {
           this.lookTouch.id = e.pointerId;
           this.lookTouch.x = e.clientX;
@@ -320,9 +326,9 @@ export class Input {
 
   #pointerUp(e) {
     // A quick touch or click that barely moved is a tap (e.g. on a student).
-    const tap = this.tap;
-    if (tap && tap.id === e.pointerId) {
-      this.tap = null;
+    const tap = this.taps.get(e.pointerId);
+    if (tap) {
+      this.taps.delete(e.pointerId);
       if (this.mode === 'walk' && performance.now() - tap.t < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12 && this.on.tap) {
         this.on.tap(e.clientX, e.clientY);
       }
@@ -340,7 +346,7 @@ export class Input {
   }
 
   #tapStart(e) {
-    this.tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
+    this.taps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
   }
 
   #wheel(e) {

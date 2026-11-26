@@ -50,22 +50,26 @@ export class Navigator {
   // Finds a walkable path from `from` to `to` ({x, z} in metres) for a body of
   // the given radius. `blockers` are extra circles to keep out of (for
   // example the teacher). Returns an array of {x, z} way points, starting
-  // after `from` and ending at the reachable point nearest to `to`, or null
-  // when there is no way through at all.
+  // after `from` and ending at `to` (or, if furniture covers `to`, at the
+  // nearest point clear of it), or null when there is no way through at all,
+  // including when a blocker stands on the goal itself.
   findPath(from, to, radius, blockers = []) {
     const m = this.map;
     const { nx, nz, sdf } = m;
     this.blockers = blockers;
-    const walkable = (i) => sdf[i] >= radius && !this.#blocked(i, radius);
+    const clear = (i) => sdf[i] >= radius;
+    const walkable = (i) => clear(i) && !this.#blocked(i, radius);
 
     let start = this.#cell(from.x, from.z);
     if (start < 0) return null;
     if (!walkable(start)) start = this.#nearestWalkable(start, radius, walkable, 0.6);
     let goal = this.#cell(to.x, to.z);
     if (goal < 0) return null;
-    const exactGoal = walkable(goal);
-    if (!exactGoal) goal = this.#nearestWalkable(goal, radius, walkable, 0.6);
-    if (start < 0 || goal < 0) return null;
+    // Only furniture moves the goal. A blocker on it means there is no way
+    // there for now, not a way to somewhere else: the caller can wait.
+    const exactGoal = clear(goal);
+    if (!exactGoal) goal = this.#nearestWalkable(goal, radius, clear, 0.6);
+    if (start < 0 || goal < 0 || this.#blocked(goal, radius)) return null;
 
     const search = ++this.search;
     if (search === 0xffffffff) {
@@ -131,6 +135,8 @@ export class Navigator {
     const cells = [];
     for (let i = goal; i !== -1; i = this.came[i]) cells.push(i);
     cells.reverse();
+    // Already in the goal's cell: the last few centimetres, not "no way".
+    if (cells.length === 1) return [exactGoal ? { x: to.x, z: to.z } : this.#centre(goal)];
     const pts = cells.map((i) => this.#centre(i));
     if (exactGoal) pts[pts.length - 1] = { x: to.x, z: to.z };
     pts[0] = { x: from.x, z: from.z };

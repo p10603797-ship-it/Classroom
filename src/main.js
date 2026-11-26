@@ -90,9 +90,12 @@ const game = {
   turn: { x: 0, y: 0 }, // how far the view turned since the last frame
   lesson: { problems: [], index: 0 },
   // The current problem from the class's point of view: once the teacher
-  // has written (and paused), hands go up.
+  // has written (and paused), hands go up. Times are the class's own clock
+  // (students.time, in seconds), which stops while the game is paused.
   question: { since: 0, strokes: 0, lastStroke: 0, asked: false },
   callTarget: null, // a student with a hand up, in the teacher's sights
+  poseUntil: -1, // class time until which seated poses are still changing
+  poseShadowAt: 0, // class time of the next shadow redraw for those poses
 };
 
 const canvas = document.getElementById('view');
@@ -204,10 +207,14 @@ async function boot() {
   ui.setLoading(1);
 
   board = new Chalkboard({ scene, renderer, pixelsPerMetre: coarse ? 640 : 800 });
-  board.onChange = () => {
+  board.onChange = (what) => {
     ui.setCanUndo(board.canUndo);
-    game.question.strokes += 1;
-    game.question.lastStroke = performance.now();
+    // Only fresh chalk counts as writing the problem up; erasing, wiping and
+    // undoing leave nothing new for the class to answer.
+    if (what === 'chalk') {
+      game.question.strokes += 1;
+      game.question.lastStroke = classTime();
+    }
   };
   hand = new Hand({ environment: scene.environment });
   hand.setSkinTone(settings.tone);
@@ -491,8 +498,14 @@ function newLesson() {
 
 // A new problem: the class waits to see it on the board.
 function newQuestion() {
-  game.question = { since: performance.now(), strokes: 0, lastStroke: 0, asked: false };
+  game.question = { since: classTime(), strokes: 0, lastStroke: 0, asked: false };
   if (students) students.lowerHands();
+}
+
+// The class's clock in seconds. It only runs while the game is being played,
+// so a pause or a hidden tab doesn't count as time spent on a problem.
+function classTime() {
+  return students ? students.time : 0;
 }
 
 function currentProblem() {
@@ -501,11 +514,12 @@ function currentProblem() {
 
 // Hands go up a few seconds after the teacher stops writing (or after a
 // while even if nothing is written).
-function maybeRaiseHands(now) {
+function maybeRaiseHands() {
   const q = game.question;
   if (!students || q.asked || !currentProblem() || board.drawing) return;
-  const wrote = q.strokes > 0 && now - q.lastStroke > 3200;
-  const waited = now - q.since > 25000;
+  const now = students.time;
+  const wrote = q.strokes > 0 && now - q.lastStroke > 3.2;
+  const waited = now - q.since > 25;
   if ((wrote || waited) && students.seatedCount >= 3) {
     q.asked = true;
     if (students.raiseHands() > 0) sound.click();
@@ -517,6 +531,8 @@ function callOn(student) {
   const { text } = students.callOn(student, problem);
   say(student, text, 3.4);
   game.callTarget = null;
+  // The student turns to answer: their shadow needs a redraw or two.
+  game.poseUntil = Math.max(game.poseUntil, students.time + 1);
 }
 
 function onTap(x, y) {
@@ -775,10 +791,15 @@ function onBoardUp() {
 // A second finger landed: the player meant to move the view, not to draw.
 function onBoardCancel() {
   const info = board.strokeInfo();
+  const { strokes, lastStroke } = game.question;
   game.chalkDown = false;
   endStroke();
-  // Take back the dot the first finger left behind.
-  if (info && info.ms < 800 && info.metres < 0.05) board.undo();
+  // Take back the dot the first finger left behind. It was never writing, so
+  // the class shouldn't count it either.
+  if (info && info.ms < 800 && info.metres < 0.05 && board.undo()) {
+    game.question.strokes = strokes;
+    game.question.lastStroke = lastStroke;
+  }
 }
 
 function onBoardPan(dxPixels, dyPixels) {
@@ -933,10 +954,11 @@ function update(dt, time) {
     if (students.chairsMoving || (quality.studentShadows && (students.moving || game.studentsMoved))) shadowsChanged = true;
     // One more update after everyone has settled, so the last pose is in.
     game.studentsMoved = students.moving;
+    if (quality.studentShadows && seatedPosesChanged()) shadowsChanged = true;
   }
   if (shadowsChanged && renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
   if (students && playing && !game.cutAt) {
-    maybeRaiseHands(time);
+    maybeRaiseHands();
     // Who the teacher is looking at, if anyone has a hand up.
     game.callTarget = null;
     if (game.mode === 'walk' && students.handsUp && !game.inReach) {
@@ -1005,6 +1027,22 @@ function update(dt, time) {
   if (students) placeBubbles(time);
 }
 
+// Seated students change pose without walking anywhere: a hand goes up or
+// down, or someone called on turns to answer. While that happens, and for a
+// moment after so the final pose is in, their sunlight shadows are redrawn a
+// few times a second (a redraw every frame would cost too much).
+function seatedPosesChanged() {
+  const now = students.time;
+  for (const s of students.list) {
+    // The arm eases towards fully up (1) or down (0) and never quite gets to 1.
+    const w = s.body.hand.weight;
+    if (w > 0 && w < 0.98) game.poseUntil = Math.max(game.poseUntil, now + 0.4);
+  }
+  if (now > game.poseUntil || now < game.poseShadowAt) return false;
+  game.poseShadowAt = now + 0.25;
+  return true;
+}
+
 // In board mode the hand follows the pointer a little way past the edge of
 // the board before letting go.
 function nearBoardEdge() {
@@ -1048,7 +1086,7 @@ function updateHud(time) {
   if (game.mode === 'walk') {
     if (game.callTarget) {
       hint = input.touch ? `Tap ${game.callTarget.name} to hear the answer` : `<kbd>Click</kbd> to call on ${game.callTarget.name}`;
-    } else if (students && students.handsUp && !game.inReach && time - game.question.since < 60000 && !board.drawing) {
+    } else if (students && students.handsUp && !game.inReach && students.time - game.question.since < 60 && !board.drawing) {
       hint = input.touch ? 'Hands are up! Tap a student to call on them' : 'Hands are up! Look at a student and <kbd>click</kbd> to call on them';
     } else if (input.locked) {
       if (game.inReach) hint = 'Hold <kbd>click</kbd> to write · <kbd>E</kbd> for a close-up';

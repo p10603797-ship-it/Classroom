@@ -23,6 +23,7 @@ const STEP_TIME = 0.75; // stepping in beside the seat (or back out)
 // sitting, or standing up).
 const LOCOMOTION = new Set(['hallIn', 'hallOut', 'walk', 'faceBoard', 'pullChair', 'stepIn', 'stepOut', 'pushChair']);
 const SEATED = new Set(['sitDown', 'seated', 'standUp']);
+const WALKING = new Set(['hallIn', 'hallOut', 'walk']); // following a path
 
 // First names for a Japanese class.
 const NAMES = {
@@ -119,6 +120,13 @@ export class Students {
   dismiss() {
     this.dismissing = true;
     this.pending = 0; // a class still waiting on the stairs need not come in
+    // Nor do students of this class who have not come up the stairs yet.
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const s = this.list[i];
+      if (s.state !== 'waiting') continue;
+      this.#remove(s);
+      this.list.splice(i, 1);
+    }
     // Those nearest the door go first.
     const order = [...this.list].sort((a, b) => (a.seat ? a.seat.approach.length : 0) - (b.seat ? b.seat.approach.length : 0));
     order.forEach((s, i) => {
@@ -277,11 +285,13 @@ export class Students {
       }
     }
 
-    // Collision circles for the teacher, and floor shadows.
+    // Collision circles for the teacher, and floor shadows. Students out in
+    // the hallway are behind the wall, but one standing in the doorway (say,
+    // waiting for the teacher to make room) is not.
     this.circles = [];
     let k = 0;
     for (const s of this.list) {
-      if (s.state === 'waiting' || s.x < DOOR.wallX) continue;
+      if (s.state === 'waiting' || s.x < DOOR.outsideX) continue;
       if (SEATED.has(s.state)) {
         this.circles.push({ x: s.seat.seatPoint.x, z: s.seat.seatPoint.z, r: 0.3 });
       } else {
@@ -324,7 +334,9 @@ export class Students {
       pathIndex: 0,
       timer: 0,
       blocked: 0,
-      ignore: new Set(), // students to walk past regardless (to break a jam)
+      waitFor: null, // the student this one is standing still for, if any
+      wentRound: null, // {id, until}: who this one last took another way round
+      ignore: new Map(), // id -> until when to walk past that student regardless (to break a jam)
       leaving: false,
       leaveAt: Infinity,
       arriveAt: 0,
@@ -363,36 +375,27 @@ export class Students {
       case 'hallIn':
         if (s.leaving) this.#leaveFromHere(s);
         else if (this.#arrived(s)) this.#planToSeat(s);
-        else if (s.blockedByTeacher > 1.6 && this.time - this.lastExcuse > 5) {
-          // The teacher is standing in the doorway.
-          this.lastExcuse = this.time;
-          s.blockedByTeacher = 0;
-          this.onEvent('excuse', s);
-        }
+        else this.#askTeacher(s);
         break;
       case 'walk':
-        if (s.routeGoal) {
+        if (s.goingOut && (this.#arrived(s) || (!s.routeGoal && Math.hypot(s.x - this.inside.x, s.z - this.inside.z) < 0.3))) {
+          // Out through the door. Walking on through the point inside it,
+          // rather than stopping on it first, keeps the ones behind from
+          // waiting for each other there.
+          this.#goOut(s, true);
+        } else if (s.routeGoal) {
           // No way through yet (somebody is in the way): try again shortly.
           if (this.time >= s.retryAt) this.#setRoute(s, s.routeGoal);
         } else if (s.leaving && !s.goingOut) this.#leaveFromHere(s);
         else if (this.#arrived(s)) {
-          if (s.goingOut) {
-            s.state = 'hallOut';
-            s.path = [
-              { x: DOOR.outsideX, z: DOOR.centerZ },
-              { x: HALL.laneX, z: DOOR.centerZ + 0.45 },
-              { x: HALL.laneX, z: SPAWN_Z },
-            ];
-            s.pathIndex = 0;
-          } else {
-            s.state = 'faceBoard';
-          }
+          s.state = 'faceBoard';
         } else if (s.blockedByTeacher > 1.6) {
           this.#replan(s);
         }
         break;
       case 'hallOut':
         if (this.#arrived(s)) s.state = 'gone';
+        else this.#askTeacher(s);
         break;
       case 'faceBoard':
         if (Math.abs(angleTo(s.heading, 0)) < 0.06) {
@@ -490,16 +493,47 @@ export class Students {
   #leaveFromHere(s) {
     s.leaving = true;
     if (s.state === 'hallIn') {
+      if (s.seat && s.seat.taken === s) s.seat.taken = null;
+      if (s.pathIndex >= 2) {
+        // Already heading through the doorway (or in it): back out the way
+        // they came, not straight through the wall.
+        this.#goOut(s, false);
+        return;
+      }
       s.state = 'hallOut';
       s.path = [{ x: HALL.laneX, z: SPAWN_Z }];
       s.pathIndex = 0;
-      if (s.seat && s.seat.taken === s) s.seat.taken = null;
       return;
     }
     if (s.seat && s.seat.taken === s && s.seat.pulled === 0) s.seat.taken = null;
     s.goingOut = true;
     s.state = 'walk';
     this.#setRoute(s, this.inside);
+  }
+
+  // On the scripted way through the doorway there is no going round: if the
+  // teacher is standing in it, ask them to move.
+  #askTeacher(s) {
+    if (s.blockedByTeacher > 1.6 && this.time - this.lastExcuse > 5) {
+      this.lastExcuse = this.time;
+      s.blockedByTeacher = 0;
+      this.onEvent('excuse', s);
+    }
+  }
+
+  // Out of the door, along the hallway and down the stairs. `viaInside`:
+  // first on to the point just inside the door, so the student lines up
+  // with the doorway (they may be up to 0.3 m off it).
+  #goOut(s, viaInside) {
+    s.state = 'hallOut';
+    s.path = [
+      { x: DOOR.outsideX, z: DOOR.centerZ },
+      { x: HALL.laneX, z: DOOR.centerZ + 0.45 },
+      { x: HALL.laneX, z: SPAWN_Z },
+    ];
+    if (viaInside) s.path.unshift({ x: this.inside.x, z: this.inside.z });
+    s.pathIndex = 0;
+    s.routeGoal = null;
   }
 
   #planToSeat(s) {
@@ -529,7 +563,10 @@ export class Students {
   #replan(s) {
     s.blockedByTeacher = 0;
     const goal = s.path[s.path.length - 1];
-    const path = this.nav.findPath({ x: s.x, z: s.z }, goal, RADIUS, this.#teacherBlock(0.5));
+    const from = { x: s.x, z: s.z };
+    // A wide berth if there is room for one, else the usual margin (with the
+    // teacher near the goal, the wide one can cover the goal itself).
+    const path = this.nav.findPath(from, goal, RADIUS, this.#teacherBlock(0.5)) || this.nav.findPath(from, goal, RADIUS, this.#teacherBlock());
     if (path && path.length) {
       s.path = path;
       s.pathIndex = 0;
@@ -553,7 +590,8 @@ export class Students {
 
   // Moves a walking student along their path.
   #move(s, dt) {
-    const walking = s.state === 'hallIn' || s.state === 'hallOut' || s.state === 'walk';
+    const walking = WALKING.has(s.state);
+    s.waitFor = null;
     if (s.state === 'faceBoard') {
       const d = angleTo(s.heading, 0);
       s.heading += clamp(d, -TURN_RATE * dt, TURN_RATE * dt);
@@ -615,7 +653,7 @@ export class Students {
     s.heading += clamp(turn, -TURN_RATE * dt, TURN_RATE * dt);
     let speed = WALK_SPEED * clamp(1.15 - Math.abs(turn) / 1.4, 0.1, 1);
     if (last) speed = Math.min(speed, 0.15 + dist * 1.6);
-    speed *= this.#giveWay(s, dt);
+    speed *= this.#giveWay(s, dt, dx / dist, dz / dist, speed);
     s.speed += (speed - s.speed) * (1 - Math.exp(-8 * dt));
 
     // The feet follow the checked path; the body turns a moment behind,
@@ -628,12 +666,21 @@ export class Students {
     s.z += (fz / len) * step;
   }
 
-  // How much a student slows down for whoever is in front (1 = not at all).
-  #giveWay(s, dt) {
+  // How much a student slows down for whoever is in the way (1 = not at
+  // all). (ux, uz): the direction they are walking in, at `speed`.
+  #giveWay(s, dt, ux, uz, speed) {
     const fx = Math.sin(s.heading);
     const fz = Math.cos(s.heading);
     let factor = 1;
     let byTeacher = false;
+    let waitFor = null;
+    const slow = (f, isTeacher, other) => {
+      if (f < factor) {
+        factor = f;
+        byTeacher = isTeacher;
+        waitFor = other;
+      }
+    };
     const consider = (ox, oz, stopAt, isTeacher, other) => {
       const dx = ox - s.x;
       const dz = oz - s.z;
@@ -643,35 +690,114 @@ export class Students {
       if (ahead < 0.5) return; // not in front
       const lateral = Math.abs(dx * fz - dz * fx);
       if (lateral > 0.4) return; // off to the side
-      // Two students facing each other: the newer one gives way.
-      if (other && other.speed > 0.05) {
+      // Two students facing each other, about to pass side by side: only
+      // one of them gives way. (Straight into each other, both stop.)
+      if (other && other.speed > 0.05 && lateral > 0.3) {
         const head = Math.sin(other.heading) * -dx + Math.cos(other.heading) * -dz;
-        if (head / d > 0.5 && s.id < other.id) return;
+        if (head / d > 0.5 && this.#goesFirst(s, other)) return;
       }
-      const f = clamp((d - stopAt) / 0.35, 0, 1);
-      if (f < factor) {
-        factor = f;
-        byTeacher = isTeacher;
-      }
+      slow(clamp((d - stopAt) / 0.35, 0, 1), isTeacher, other);
     };
     const t = this.teacher;
-    if (t && t.present && s.x > DOOR.wallX) consider(t.x, t.z, 0.5, true, null);
+    // The teacher counts once the student is in the room, or on the way in
+    // through the doorway (from the hallway lane the teacher is never ahead).
+    if (t && t.present && (s.x > DOOR.wallX || s.state === 'hallIn')) consider(t.x, t.z, 0.5, true, null);
     for (const o of this.list) {
-      if (o === s || o.state === 'waiting' || o.state === 'gone' || s.ignore.has(o.id)) continue;
-      if (SEATED.has(o.state)) continue;
+      if (o === s || o.state === 'waiting' || o.state === 'gone' || SEATED.has(o.state)) continue;
+      if (s.ignore.has(o.id)) {
+        if (this.time < s.ignore.get(o.id)) continue;
+        s.ignore.delete(o.id);
+      }
       consider(o.x, o.z, 0.42, false, o);
+      // Someone coming in from the side whose path is about to cross or
+      // merge with this one: the one further from where they meet lets the
+      // other go first. Only while the other is on the move, so two never
+      // end up waiting for each other this way.
+      if (WALKING.has(o.state) && o.speed > 0.1 && !this.#goesFirst(s, o)) slow(this.#crossing(s, o, ux, uz, speed), false, o);
     }
-    // Stuck behind another student for a while: squeeze past.
+    // Standing still for somebody who, in the end, is waiting for this
+    // student: nobody gets out of that by waiting, so after a while one of
+    // them (of two, the one further ahead; of more, the one who came in
+    // first) takes another way round, or if there is none, squeezes past the
+    // one in front. A queue behind somebody waiting for the teacher, or for
+    // a student busy with their chair, just waits.
     if (factor < 0.05) s.blocked += dt;
     else s.blocked = Math.max(0, s.blocked - dt * 2);
-    if (s.blocked > 2.4 && !byTeacher) {
-      for (const o of this.list) {
-        if (o !== s && Math.hypot(o.x - s.x, o.z - s.z) < 0.7) s.ignore.add(o.id);
+    s.waitFor = factor < 0.05 ? waitFor : null;
+    if (s.blocked > 2.4 && s.waitFor) {
+      const ring = this.#waitingRing(s);
+      if (ring && (ring.length === 1 ? this.#goesFirst(s, ring[0]) : ring.every((o) => o.id > s.id))) {
+        const o = s.waitFor;
+        // One way round per jam: if that did not help, squeeze past.
+        const again = s.wentRound && s.wentRound.id === o.id && this.time < s.wentRound.until;
+        if (again || !this.#detour(s, o)) s.ignore.set(o.id, this.time + 3);
+        s.blocked = 0;
       }
-      s.blocked = 0;
     }
     s.blockedByTeacher = byTeacher && factor < 0.05 ? (s.blockedByTeacher || 0) + dt : 0;
     return factor;
+  }
+
+  // A new route for s, the one waiting for o, that keeps clear of o and
+  // everyone else nearby (and the teacher), if there is one: in an aisle too
+  // narrow to pass in, back to the last gap between the rows and round by
+  // another aisle.
+  #detour(s, o) {
+    const goal = s.path[s.path.length - 1];
+    if (s.state !== 'walk' || s.routeGoal || !goal) return false;
+    const around = this.#teacherBlock();
+    for (const q of this.list) {
+      if (q === s || q.state === 'waiting' || q.state === 'gone' || SEATED.has(q.state)) continue;
+      if (Math.hypot(q.x - s.x, q.z - s.z) < 1.5) around.push({ x: q.x, z: q.z, r: BODY_RADIUS + 0.05 });
+    }
+    const path = this.nav.findPath({ x: s.x, z: s.z }, goal, RADIUS, around);
+    if (!path) return false;
+    s.path = path;
+    s.pathIndex = 0;
+    s.wentRound = { id: o.id, until: this.time + 10 };
+    return true;
+  }
+
+  // How much s (walking along (ux, uz) at `speed`) slows down to let o go by:
+  // from where both are heading, how close they would come over the next
+  // moment, and how soon.
+  #crossing(s, o, ux, uz, speed) {
+    const px = o.x - s.x;
+    const pz = o.z - s.z;
+    const d = Math.hypot(px, pz);
+    if (d < 1e-4 || d > 2.2 || (px * ux + pz * uz) / d < -0.3) return 1; // far away, or behind
+    const vx = Math.sin(o.heading) * o.speed - ux * speed;
+    const vz = Math.cos(o.heading) * o.speed - uz * speed;
+    const vv = vx * vx + vz * vz;
+    if (vv < 1e-4) return 1;
+    const tc = Math.min(-(px * vx + pz * vz) / vv, 1.2); // time of closest approach
+    if (tc <= 0) return 1; // moving apart
+    if (Math.hypot(px + vx * tc, pz + vz * tc) > 0.5) return 1; // will pass clear
+    return clamp((tc - 0.45) / 0.5, 0, 1);
+  }
+
+  // Of two students whose ways meet, whether s goes before o: the one who is
+  // further ahead of the other (who has the other more off to the side)
+  // goes first; face to face, the one who came in first. Always true for
+  // exactly one of the two.
+  #goesFirst(s, o) {
+    const px = o.x - s.x;
+    const pz = o.z - s.z;
+    const sees = px * Math.sin(s.heading) + pz * Math.cos(s.heading); // o ahead of s
+    const seen = -px * Math.sin(o.heading) - pz * Math.cos(o.heading); // s ahead of o
+    if (Math.abs(sees - seen) > 0.05) return sees < seen;
+    return s.id < o.id;
+  }
+
+  // The students s is waiting for, if that chain of waiting comes back round
+  // to s; otherwise null.
+  #waitingRing(s) {
+    const ring = [];
+    for (let o = s.waitFor; o && ring.length < this.list.length; o = o.waitFor) {
+      if (o === s) return ring;
+      ring.push(o);
+    }
+    return null;
   }
 
   // Places the body and keeps its animation in step with what it is doing.

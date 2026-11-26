@@ -115,6 +115,11 @@ export function retargetClip(source, target, clip, { fps = 30, name = clip.name,
 
   const mixer = new THREE.AnimationMixer(source.root);
   const action = mixer.clipAction(clip);
+  // Played once and held at the end: a repeating action wraps the last
+  // frame (t = duration) back to time 0, which bakes the first pose into the
+  // last key (a sit-down that ends standing).
+  action.setLoop(THREE.LoopOnce, 1);
+  action.clampWhenFinished = true;
   action.play();
 
   const frames = Math.max(2, Math.round(clip.duration * fps) + 1);
