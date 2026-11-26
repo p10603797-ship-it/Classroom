@@ -159,12 +159,23 @@ export class UI {
     this.hint.classList.toggle('on', Boolean(html));
   }
 
-  // A short message at the top of the screen.
-  toast(text, ms = 2200) {
+  // A short message at the top of the screen. With `wait`, a message that
+  // can wait (news, not instructions) does not cut short the one showing,
+  // but follows it.
+  toast(text, ms = 2200, { wait = false } = {}) {
+    if (wait && this.toastEl.classList.contains('on')) {
+      this.toastNext = { text, ms };
+      return;
+    }
     this.toastEl.textContent = text;
     this.toastEl.classList.add('on');
     window.clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('on'), ms);
+    this.toastTimer = window.setTimeout(() => {
+      this.toastEl.classList.remove('on');
+      const next = this.toastNext;
+      this.toastNext = null;
+      if (next) this.toastTimer = window.setTimeout(() => this.toast(next.text, next.ms), 300);
+    }, ms);
   }
 
   // ---- lesson card -------------------------------------------------------------------

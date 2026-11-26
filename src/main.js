@@ -310,7 +310,7 @@ function startClass() {
   newLesson();
   if (students) {
     students.arrive(quality.classSize);
-    window.setTimeout(() => ui.toast('Your class is on its way up the stairs.', 3200), 1400);
+    window.setTimeout(() => ui.toast('Your class is on its way up the stairs.', 3200, { wait: true }), 1400);
   }
   player.position.x = SPAWN.x;
   player.position.z = SPAWN.z;

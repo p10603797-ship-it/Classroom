@@ -101,16 +101,12 @@ export async function loadGLTF(url, expectedBytes, onProgress) {
   const loader = new THREE.GLTFLoader();
   // Decode the model's built-in textures with ordinary image elements. The
   // loader's default route fetches "blob:" addresses, which locked-down pages
-  // (strict content security policies, some embeds) refuse.
+  // (strict content security policies, some embeds) refuse. Swapping the
+  // parser's own texture loader covers every route to it, including the
+  // WebP textures of the students (the loader does the same in Safari).
   loader.register((parser) => {
-    const images = new THREE.TextureLoader(parser.options.manager);
-    return {
-      name: 'classroom_image_textures',
-      loadTexture(index) {
-        const source = parser.json.textures[index].source;
-        return source === undefined ? null : parser.loadTextureImage(index, source, images);
-      },
-    };
+    parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
+    return { name: 'image_element_textures' };
   });
   return new Promise((resolve, reject) => {
     loader.parse(bytes.buffer, '', resolve, (error) =>
