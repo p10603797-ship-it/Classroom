@@ -17,6 +17,12 @@
       "kind": "boy",
       "file": "fumiriya.glb",
       "bytes": 1996380
+    },
+    {
+      "id": "hairsample",
+      "kind": "boy",
+      "file": "hairsample.glb",
+      "bytes": 1601644
     }
   ],
   "credits": [
@@ -34,6 +40,11 @@
       "credit": "Sakurada Fumiriya, VRoid Studio sample model by pixiv (VRoid Project)",
       "licence": "CC0 1.0",
       "url": "https://raw.githubusercontent.com/madjin/vrm-samples/HEAD/vroid/beta/Sakurada_Fumiriya.vrm"
+    },
+    {
+      "credit": "HairSample_Male, VRoid Studio sample model by pixiv (VRoid Project)",
+      "licence": "CC0 1.0",
+      "url": "https://raw.githubusercontent.com/madjin/vrm-samples/HEAD/vroid/beta/HairSample_Male.vrm"
     },
     {
       "credit": "Universal Animation Library by Quaternius",

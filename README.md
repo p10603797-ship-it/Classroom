@@ -82,15 +82,16 @@ choice of skin tone for the hand.
 
 ## The students
 
-The three student characters are VRoid Studio sample models by pixiv
-(Sendagaya Shino, Sendagaya Shibu, Sakurada Fumiriya), which pixiv released
-under CC0. Every student is one of them with their own hair colour, skin tone
-and height. Their walking, standing and sitting animations come from
-Quaternius's Universal Animation Library (also CC0), moved onto the VRoid
+The four student characters are VRoid Studio sample models by pixiv
+(Sendagaya Shino and Sendagaya Shibu, Sakurada Fumiriya, and HairSample_Male,
+who has swapped his hoodie for Fumiriya's uniform top and tie), which pixiv
+released under CC0. Every student is one of them with their own hair colour,
+skin tone and height. Their walking, standing and sitting animations come
+from Quaternius's Universal Animation Library (also CC0), moved onto the VRoid
 skeletons.
 
 The sources are large (15-19 MB each, with no animations), so the game uses
-converted copies in `assets/students/` (about 2 MB each): animations added,
+converted copies in `assets/students/` (under 2 MB each): animations added,
 unused face shapes removed, hair and body simplified, textures shrunk to WebP,
 draw calls merged. To rebuild them (needs Node.js and Playwright):
 
@@ -180,13 +181,14 @@ board, collision map and so on).
 
 ## Credits
 
-- Students: VRoid Studio sample models "Sendagaya Shino", "Sendagaya Shibu"
-  and "Sakurada Fumiriya" by pixiv (VRoid Project), released under CC0 1.0
-  (see pixiv's pages for
+- Students: VRoid Studio sample models "Sendagaya Shino", "Sendagaya Shibu",
+  "Sakurada Fumiriya" and "HairSample_Male" by pixiv (VRoid Project),
+  released under CC0 1.0 (see pixiv's pages for
   [Shino](https://vroid.pixiv.help/hc/en-us/articles/360013482714),
   [Shibu](https://vroid.pixiv.help/hc/en-us/articles/360012381793) and
-  [Fumiriya](https://vroid.pixiv.help/hc/en-us/articles/360014788554); the
-  licence is also written into each model file). These are older samples;
+  [Fumiriya](https://vroid.pixiv.help/hc/en-us/articles/360014788554), and
+  its list of [CC0 models](https://vroid.pixiv.help/hc/en-us/articles/4402614652569);
+  the licence is also written into each model file). These are older samples;
   pixiv's newer sample models (AvatarSample_A and later) have different terms
   and are not used here. Converted copies in `assets/students/`.
 - Student animations: [Universal Animation Library](https://quaternius.com)

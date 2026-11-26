@@ -52,6 +52,15 @@ export async function build(manifest, sourcesUrl) {
       bones[hb.bone] = await gltf.parser.getDependency('node', hb.node);
     }
 
+    // Clothes swapped in from another character (for example a school
+    // uniform top instead of a hoodie).
+    let dressed = null;
+    if (character.dress) {
+      const donorSource = manifest.sources[character.dress.from];
+      const donor = await loader.loadAsync(`${sourcesUrl}/${donorSource.file}`);
+      dressed = dress(scene, donor.scene, character.dress);
+    }
+
     const blinkIndex = findBlink(vrm);
     keepOnlyBlink(scene, blinkIndex, json, gltf.parser);
     const drawCallsBefore = countMeshes(scene);
@@ -126,6 +135,7 @@ export async function build(manifest, sourcesUrl) {
       drawCalls: countMeshes(scene),
       drawCallsBefore,
       simplified,
+      dressed,
       materials,
       ...info,
       clips: clips.map((c) => `${c.name} ${c.duration.toFixed(2)}s ${c.tracks.length} tracks`),
@@ -156,6 +166,87 @@ function keepOnlyBlink(scene, blinkIndex) {
     o.morphTargetInfluences = [0];
     o.morphTargetDictionary = { blink: 0 };
   });
+}
+
+// Takes off the pieces whose material matches `spec.remove` and puts on the
+// donor's pieces whose material matches `spec.take`, skinned to this
+// character's own bones (matched by name). The donor's bind pose is kept, so
+// each piece sits on each bone exactly as it did on the donor. That is only
+// right where the two skeletons have the same shape, so every bone the new
+// pieces are weighted to must have moved by the same amount between the two
+// rest poses (in practice: the same build above the hips, with only the hip
+// height differing). Anything else stops the build.
+function dress(scene, donor, spec) {
+  const remove = new RegExp(spec.remove);
+  const take = new RegExp(spec.take);
+  scene.updateMatrixWorld(true);
+  donor.updateMatrixWorld(true);
+
+  const doomed = [];
+  scene.traverse((o) => {
+    if (o.isSkinnedMesh && remove.test(o.material.name)) doomed.push(o);
+  });
+  if (!doomed.length) throw new Error(`dress: nothing matches ${spec.remove}`);
+  for (const o of doomed) o.parent.remove(o);
+
+  let body = null;
+  scene.traverse((o) => {
+    if (!body && o.isSkinnedMesh && /Body_00_SKIN$/.test(o.material.name)) body = o;
+  });
+  if (!body) throw new Error('dress: no body mesh to dress');
+
+  const pieces = [];
+  donor.traverse((o) => {
+    if (o.isSkinnedMesh && take.test(o.material.name)) pieces.push(o);
+  });
+  if (!pieces.length) throw new Error(`dress: the donor has nothing matching ${spec.take}`);
+
+  const report = { removed: doomed.map((o) => o.material.name), added: [], bones: [], shift: null };
+  const fallback = body.skeleton.bones[0];
+  let reference = null; // how far the first used bone moved between the rest poses
+  let worst = 0;
+  for (const piece of pieces) {
+    if (!piece.parent.matrixWorld.equals(body.parent.matrixWorld) || !piece.matrix.equals(body.matrix)) {
+      throw new Error(`dress: ${piece.material.name} is placed differently from the body`);
+    }
+    const geometry = compact(piece.geometry);
+    geometry.morphAttributes = {}; // clothes don't blink
+    // Bones this piece really uses.
+    const used = new Set();
+    const si = geometry.attributes.skinIndex;
+    const sw = geometry.attributes.skinWeight;
+    for (let i = 0; i < si.count; i++) {
+      for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > 0) used.add(si.getComponent(i, k));
+    }
+    const bones = piece.skeleton.bones.map((bone, i) => {
+      const mine = scene.getObjectByName(bone.name);
+      if (mine && mine.isBone) return mine;
+      if (used.has(i)) throw new Error(`dress: ${piece.material.name} needs bone ${bone.name}, which this character lacks`);
+      return fallback; // weight 0: never moves anything
+    });
+    // Same shift for every used bone, or the piece would stretch or tear.
+    for (const i of used) {
+      const shift = bones[i].matrixWorld.clone().multiply(piece.skeleton.boneInverses[i]);
+      if (!reference) reference = shift;
+      const a = shift.elements;
+      const b = reference.elements;
+      for (let k = 0; k < 16; k++) worst = Math.max(worst, Math.abs(a[k] - b[k]));
+      report.bones.push(piece.skeleton.bones[i].name);
+    }
+    const mesh = new THREE.SkinnedMesh(geometry, piece.material);
+    mesh.name = piece.name;
+    mesh.position.copy(piece.position);
+    mesh.quaternion.copy(piece.quaternion);
+    mesh.scale.copy(piece.scale);
+    mesh.bind(new THREE.Skeleton(bones, piece.skeleton.boneInverses.map((m) => m.clone())), piece.bindMatrix.clone());
+    body.parent.add(mesh);
+    report.added.push(piece.material.name);
+  }
+  if (worst > 0.005) throw new Error(`dress: the skeletons differ where the clothes sit (by up to ${worst.toFixed(4)})`);
+  report.bones = [...new Set(report.bones)].sort();
+  report.shift = new THREE.Vector3().setFromMatrixPosition(reference).toArray().map((v) => +v.toFixed(4));
+  report.mismatch = +worst.toFixed(5);
+  return report;
 }
 
 function countMeshes(scene) {

@@ -163,6 +163,21 @@ class Body {
     });
     this.materials = [...copies.values()];
 
+    // A skinned mesh is culled (and left out of shadows) by a sphere worked
+    // out once, in whatever pose it was in at the time. A head that has since
+    // sat down drifts out of its sphere and vanishes near the edges of the
+    // view. So every piece gets one sphere around the whole body in any pose
+    // (walking, seated, a hand up).
+    this.model.updateMatrixWorld(true);
+    const toModel = this.model.matrixWorld.clone().invert();
+    const h = t.info.height;
+    this.model.traverse((o) => {
+      if (!o.isSkinnedMesh) return;
+      const meshToModel = toModel.clone().multiply(o.matrixWorld);
+      const centre = new THREE.Vector3(0, h * 0.5, 0).applyMatrix4(meshToModel.clone().invert());
+      o.boundingSphere = new THREE.Sphere(centre, (h * 0.8) / meshToModel.getMaxScaleOnAxis());
+    });
+
     // Bones the code moves directly.
     this.bones = {};
     for (const [humanoid, name] of Object.entries(t.info.bones)) {
