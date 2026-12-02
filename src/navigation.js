@@ -140,11 +140,14 @@ export class Navigator {
     const pts = cells.map((i) => this.#centre(i));
     if (exactGoal) pts[pts.length - 1] = { x: to.x, z: to.z };
     pts[0] = { x: from.x, z: from.z };
-    return this.#simplify(pts, radius);
+    // Shortcuts only where a body a little wider than the walking test
+    // (skirt, swinging hands) would clear the furniture.
+    return this.#simplify(pts, radius + 0.05);
   }
 
-  // True when a body of `radius` can move in a straight line from a to b.
-  clearLine(a, b, radius) {
+  // True when a body of `radius` can move in a straight line from a to b
+  // (keeping out of `blockers` too, by default this search's).
+  clearLine(a, b, radius, blockers = this.blockers) {
     const m = this.map;
     const len = Math.hypot(b.x - a.x, b.z - a.z);
     const steps = Math.max(1, Math.ceil(len / (m.cell * 0.5)));
@@ -153,7 +156,7 @@ export class Navigator {
       const x = a.x + (b.x - a.x) * t;
       const z = a.z + (b.z - a.z) * t;
       if (m.distance(x, z) < radius - 0.01) return false;
-      for (const c of this.blockers) {
+      for (const c of blockers) {
         if (Math.hypot(x - c.x, z - c.z) < c.r + radius) return false;
       }
     }

@@ -2,8 +2,10 @@
 
 A small first-person game: **you are the math teacher**. Your class comes up
 the stairs, along the hallway and in through the door, finds their desks and
-sits down. Walk around the classroom, write on the chalkboard with the chalk in
-your hand, and call on the students who put their hands up.
+sits down, unpacking a notebook and pencil case from their school bag. Walk
+around the classroom, write a problem on the chalkboard with the chalk in your
+hand, watch the class copy it into their notebooks and work out an answer, and
+call on the students who put their hands up.
 
 ![Walking the classroom with chalk in hand](docs/screenshot.jpg)
 
@@ -56,16 +58,27 @@ choice of skin tone for the hand.
 ## What's in it
 
 - A class of students in Japanese school uniforms. They arrive one after
-  another from the stairwell, walk the hallway, come in through the door
-  (which opens for them and closes behind the last one), find their own desk,
-  pull the chair out and sit down. They follow the lesson: they watch you, or
-  the board while you write, glance at their notes, blink, chat now and then.
-  A few seconds after you write a problem and stop, some put their hands up;
-  call on one and they answer (not always correctly; the answer key is on
-  your lesson card). They step round you if you are in the way, and say
-  "Excuse me!" if you block the door. After the last problem the class is
-  dismissed: they stand up, tuck their chairs in and leave, and a new class
-  comes in when you start the next lesson.
+  another from the stairwell with their school bags on their backs, walk the
+  hallway, come in through the door (which opens for them and closes behind
+  the last one), find their own desk, hang the bag on it, pull the chair out
+  and sit down. Then they take out a notebook and a pencil case and write the
+  date at the top of the page.
+- They follow the lesson. When you start writing a problem on the board they
+  copy it into their notebooks, glancing up at the board as they go, then
+  work out an answer and write it down: in their own handwriting, which you
+  can read by walking up to a desk. Not everyone gets it right (the answer
+  key is on your lesson card). Some put their hands up; call on one and they
+  say what they wrote. When somebody gives the right answer, the others who
+  got it wrong cross theirs out and write it correctly.
+- They watch you, or the board while you write, glance at their notes,
+  blink, chat now and then. They step round you if you are in the way, and
+  say "Excuse me!" if you stand in the door or where they need to step.
+  After the last problem the class is dismissed: they pack up, stand up, tuck
+  their chairs in, shoulder their bags and leave, and a new class comes in
+  when you start the next lesson.
+- No two students look quite alike: six characters, each student with their
+  own height, hair colour, skin tone and eye colour, some with glasses, each
+  with their own bag, notebook and pencil case colours.
 
 - The classroom model, lit with sunlight through the windows and real-time
   shadows.
@@ -82,15 +95,26 @@ choice of skin tone for the hand.
 
 ## The students
 
-The four student characters are VRoid Studio sample models by pixiv
-(Sendagaya Shino and Sendagaya Shibu, Sakurada Fumiriya, and HairSample_Male,
-who has swapped his hoodie for Fumiriya's uniform top and tie), which pixiv
-released under CC0. Every student is one of them with their own hair colour,
-skin tone and height. Their walking, standing and sitting animations come
-from Quaternius's Universal Animation Library (also CC0), moved onto the VRoid
-skeletons.
+The six student characters are VRoid Studio sample models by pixiv, which
+pixiv released under CC0: Sendagaya Shino, Sendagaya Shibu, Sakurada Fumiriya,
+HairSample_Male, HairSample_Female and Darkness Shibu. The last three come in
+other clothes, so they are put into the school uniform: HairSample_Male has
+swapped his hoodie for Fumiriya's uniform top and tie, HairSample_Female wears
+Shino's uniform (and has lost her cat ears), and Darkness Shibu wears Shibu's.
+Every student is one of them with their own hair colour (Darkness Shibu
+usually keeps her red bob), skin tone, eye colour and height, and some wear
+glasses. Their walking, standing and sitting animations come from
+Quaternius's Universal Animation Library (also CC0), moved onto the VRoid
+skeletons. On top of those the game moves heads, eyes and arms itself:
+students look at what interests them, write with the pencil tip on the page,
+raise a hand, keep their hands on (not in) the desk, and plant their feet
+and step when they turn, sidle in beside the desk or sit down.
 
-The sources are large (15-19 MB each, with no animations), so the game uses
+The school bag is Kenney's "modern backpack" (CC0, from the Animated
+Characters bundle), recoloured for each student; the notebook, pencil case,
+pencil and glasses are made in code (`src/props.js`).
+
+The sources are large (15-20 MB each, with no animations), so the game uses
 converted copies in `assets/students/` (under 2 MB each): animations added,
 unused face shapes removed, hair and body simplified, textures shrunk to WebP,
 draw calls merged. To rebuild them (needs Node.js and Playwright):
@@ -113,11 +137,16 @@ Without the student files the game still runs, with an empty classroom.
 ```
 index.html        the page: 3D canvas plus the HTML overlay (menus, chalk tray)
 styles.css        look of the overlay
-assets/           the classroom model (classroom.glb)
+assets/           the classroom model (classroom.glb), the students and the
+                  school bag
 src/
   main.js         game loop and modes (menu, walking, at the board, paused)
-  students.js     the class: arriving, finding seats, sitting, hands up, leaving
-  cast.js         the students' bodies: looks, animation, head turning, hands
+  students.js     the class: arriving, finding seats, sitting, the lesson, leaving
+  cast.js         the students' bodies: looks, animation, head turning, hands,
+                  feet, reaching and writing
+  classwork.js    a student's bag, notebook and pencil case, and their writing
+  props.js        the bag, notebook (with pages to write on), pencil case,
+                  pencil and glasses
   navigation.js   path finding for students on the collision grid
   building.js     the doorway, the swinging door, the hallway, the seats
   config.js       measurements taken from the model, and tuning values
@@ -182,17 +211,24 @@ board, collision map and so on).
 ## Credits
 
 - Students: VRoid Studio sample models "Sendagaya Shino", "Sendagaya Shibu",
-  "Sakurada Fumiriya" and "HairSample_Male" by pixiv (VRoid Project),
-  released under CC0 1.0 (see pixiv's pages for
+  "Sakurada Fumiriya", "HairSample_Male", "HairSample_Female" and
+  "Darkness Shibu" by pixiv (VRoid Project), released under CC0 1.0 (see
+  pixiv's pages for
   [Shino](https://vroid.pixiv.help/hc/en-us/articles/360013482714),
   [Shibu](https://vroid.pixiv.help/hc/en-us/articles/360012381793) and
   [Fumiriya](https://vroid.pixiv.help/hc/en-us/articles/360014788554), and
   its list of [CC0 models](https://vroid.pixiv.help/hc/en-us/articles/4402614652569);
-  the licence is also written into each model file). These are older samples;
-  pixiv's newer sample models (AvatarSample_A and later) have different terms
+  the licence is also written into each model file). Darkness Shibu is the
+  beta-era file, made by VRoid Studio 0.8.1 like Shino's and Shibu's, and its
+  licence field says CC0. These are older samples. pixiv's newer sample
+  models (AvatarSample_A and later, including AvatarSample_D, a newer
+  release of Darkness Shibu) are separate files, some with different terms,
   and are not used here. Converted copies in `assets/students/`.
 - Student animations: [Universal Animation Library](https://quaternius.com)
   by Quaternius, CC0 1.0, retargeted onto the students.
+- School bag: "modern backpack" from the Animated Characters Bundle by
+  [Kenney](https://kenney.nl), CC0 1.0 (converted to `assets/props/backpack.glb`
+  and recoloured in the game).
 - Classroom model: ["Classroom"](https://sketchfab.com/3d-models/classroom-d4553cc2008242849214e4cbf8ad8551)
   by [Pino_156](https://sketchfab.com/titi_156), licensed under
   [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). The file itself

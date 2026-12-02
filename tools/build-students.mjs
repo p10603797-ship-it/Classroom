@@ -65,7 +65,7 @@ try {
     writeFileSync(out, Buffer.from(files[c.id], 'base64'));
     console.log(`${c.id}.glb  ${(c.bytes / 1e6).toFixed(2)} MB  ${c.triangles} triangles  ${c.drawCallsBefore} -> ${c.drawCalls} draw calls  walk ${c.walkSpeed} m/s  height ${c.height} m`);
     const ch = manifest.characters.find((x) => x.id === c.id);
-    catalog.characters.push({ id: c.id, kind: ch.kind, file: `${c.id}.glb`, bytes: c.bytes });
+    catalog.characters.push({ id: c.id, kind: ch.kind, file: `${c.id}.glb`, bytes: c.bytes, ...(ch.naturalHair ? { naturalHair: ch.naturalHair } : {}) });
   }
   for (const src of Object.values(manifest.sources)) catalog.credits.push({ credit: src.credit, licence: src.licence, url: src.url });
   writeFileSync(resolve(outDir, 'students.json'), `${JSON.stringify(catalog, null, 2)}\n`);

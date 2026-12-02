@@ -29,6 +29,22 @@
       "credit": "HairSample_Male, VRoid Studio sample model by pixiv (VRoid Project)",
       "licence": "CC0 1.0"
     },
+    "hairsamplefemale": {
+      "file": "HairSample_Female.vrm",
+      "url": "https://raw.githubusercontent.com/madjin/vrm-samples/HEAD/vroid/beta/HairSample_Female.vrm",
+      "sha256": "adfd242317aaabc773f31f7fff7b013979fbb5baa47e97427a78913d9cb4e979",
+      "credit": "HairSample_Female, VRoid Studio sample model by pixiv (VRoid Project)",
+      "licence": "CC0 1.0",
+      "about": "On pixiv's list of CC0 sample models (vroid.pixiv.help/hc/en-us/articles/4402614652569); the licence written into the file is CC0 too."
+    },
+    "darknessshibu": {
+      "file": "Darkness_Shibu.vrm",
+      "url": "https://raw.githubusercontent.com/madjin/vrm-samples/HEAD/vroid/beta/Darkness_Shibu.vrm",
+      "sha256": "0b50573d2d054d98c0a6fc5a5ce872e1b2c8bff8718476ff72a9a68c48674fd8",
+      "credit": "Darkness Shibu, VRoid Studio sample model by pixiv (VRoid Project)",
+      "licence": "CC0 1.0",
+      "about": "The beta-era Shibu variant: this file was made by VRoid Studio 0.8.1, like Sendagaya_Shibu.vrm, and its licence field says CC0 (allowed users: everyone; commercial use: allowed). Later VRoid Studio versions ship a newer release of her named AvatarSample_D; that is a separate file and is not used here."
+    },
     "ual1": {
       "file": "UAL1_Standard.glb",
       "url": "https://raw.githubusercontent.com/NafisRayan/Animate-Rigged-Humanoid-No-Blender/HEAD/Universal%20Animation%20Library%5BStandard%5D/Universal%20Animation%20Library%5BStandard%5D/Unreal-Godot/UAL1_Standard.glb",
@@ -51,18 +67,65 @@
     {
       "id": "fumiriya",
       "source": "fumiriya",
-      "kind": "boy"
+      "kind": "boy",
+      "hideSkinUnder": "_Bottoms_01_CLOTH$"
     },
     {
       "id": "hairsample",
       "source": "hairsample",
       "kind": "boy",
       "dress": {
-        "about": "Swap his hoodie for Fumiriya's school uniform top and tie.",
+        "about": "Swap his hoodie for Fumiriya's school uniform top and tie. bodyMask: his own body texture is solid under the (looser) hoodie, so skin would show through the vest; Fumiriya's see-through areas match the vest.",
         "from": "fumiriya",
         "remove": "_Tops_01_CLOTH$",
-        "take": "_(Tops|AccessoryNeck)_01_CLOTH$"
-      }
+        "take": "_(Tops|AccessoryNeck)_01_CLOTH$",
+        "bodyMask": true
+      },
+      "hideSkinUnder": "_Bottoms_01_CLOTH$"
+    },
+    {
+      "id": "hairsamplefemale",
+      "source": "hairsamplefemale",
+      "kind": "girl",
+      "about": "stripHairAbove takes off her cat ears: in the rest pose they reach 1.662-1.668 m and the rest of her hair stops at 1.650 m. standOnFloor: the loafers have lower soles than her own shoes, so the body is lowered (by 3.4 cm) to stand on the floor.",
+      "dress": [
+        {
+          "about": "Swap her white dress and shoes for Shino's school uniform (blue ribbon), with the skirt's bones.",
+          "from": "shino",
+          "remove": "_(Tops|Shoes)_01_CLOTH$",
+          "take": "_(Tops|AccessoryNeck|Bottoms)_01_CLOTH$",
+          "graft": "^J_Sec_[LR]_Skirt(Front|Side|Back)",
+          "bodyMask": true
+        },
+        {
+          "about": "Shibu's shoes, not Shino's: Shino's ankles sit 3 cm lower than hers, so Shino's shoes do not fit (Shibu's skeleton is the same as hers).",
+          "from": "shibu",
+          "take": "_Shoes_01_CLOTH$"
+        }
+      ],
+      "stripHairAbove": 1.655,
+      "standOnFloor": true
+    },
+    {
+      "id": "darknessshibu",
+      "source": "darknessshibu",
+      "kind": "girl",
+      "about": "standOnFloor: the loafers have lower soles than her own shoes, so the body is lowered (by 3.4 cm) to stand on the floor. feetFromLegs: her patterned tights are painted differently on the feet, a seam at the ankles that her own sandals' straps hid and the loafers show. colours: Shibu's brow and eyeliner colours instead of her own red and violet, which go with her red hair but not with the hair colours the game gives the students. naturalHair: most students get a hair colour from the game's palette; she usually keeps her own red bob (3 times in 4), so the class has a redhead.",
+      "dress": {
+        "about": "Swap her dress and shoes for Shibu's school uniform (orange bow), with the skirt's bones.",
+        "from": "shibu",
+        "remove": "_(Tops|Shoes)_01_CLOTH$",
+        "take": "_(Tops|AccessoryNeck|Bottoms|Shoes)_01_CLOTH$",
+        "graft": "^J_Sec_[LR]_Skirt(Front|Side|Back)",
+        "bodyMask": true
+      },
+      "feetFromLegs": true,
+      "colours": {
+        "_FaceBrow_00_FACE$": "#2d3673",
+        "_FaceEye(line|lash)_00_FACE$": "#712929"
+      },
+      "standOnFloor": true,
+      "naturalHair": 0.75
     }
   ],
   "clips": {

@@ -94,8 +94,7 @@ const game = {
   // (students.time, in seconds), which stops while the game is paused.
   question: { since: 0, strokes: 0, lastStroke: 0, asked: false },
   callTarget: null, // a student with a hand up, in the teacher's sights
-  poseUntil: -1, // class time until which seated poses are still changing
-  poseShadowAt: 0, // class time of the next shadow redraw for those poses
+  nextShadow: 0, // class time of the next redraw of the students' shadows
 };
 
 const canvas = document.getElementById('view');
@@ -167,6 +166,7 @@ async function boot() {
   renderer.toneMappingExposure = 1.05;
   renderer.autoClear = false;
   quality.pixelRatio = Math.min(window.devicePixelRatio || 1, quality.maxPixelRatio);
+  quality.bestPixelRatio = quality.pixelRatio;
   resize();
   new ResizeObserver(resize).observe(document.getElementById('app'));
 
@@ -194,6 +194,7 @@ async function boot() {
     loadCast({
       suffix: app.dataset.studentsSuffix || '',
       shadows: quality.studentShadows,
+      anisotropy: Math.min(4, renderer.capabilities.getMaxAnisotropy()),
       onProgress: (f) => {
         progress.students = f;
         showProgress();
@@ -214,6 +215,7 @@ async function boot() {
     if (what === 'chalk') {
       game.question.strokes += 1;
       game.question.lastStroke = classTime();
+      if (students) students.teacherWrote(); // the class starts copying it down
     }
   };
   hand = new Hand({ environment: scene.environment });
@@ -223,7 +225,17 @@ async function boot() {
   player = new Player(world.collision);
   player.onStep = (speed) => sound.step(speed);
   world.collision.computeReachable(SPAWN.x, SPAWN.z, PLAYER.radius);
-  if (cast) students = new Students({ scene, world, cast, onEvent: onStudentEvent });
+  if (cast) {
+    students = new Students({
+      scene,
+      world,
+      cast,
+      onEvent: onStudentEvent,
+      // Notebook pages: smaller on phones, and fewer sent to the graphics card each frame.
+      pageScale: coarse ? 0.5 : 0.75,
+      pageUploads: 1,
+    });
+  }
 
   input = new Input({
     canvas,
@@ -261,6 +273,8 @@ async function boot() {
   ui.setTool(game.tool);
   ui.setCanUndo(false);
 
+  // The class's shaders and textures too (one of each student, drawn once).
+  if (students) students.warmUp(renderer, camera);
   // Draw once now so shaders are compiled before the player presses Start.
   menuCamera(0);
   renderer.compile(scene, camera);
@@ -499,7 +513,10 @@ function newLesson() {
 // A new problem: the class waits to see it on the board.
 function newQuestion() {
   game.question = { since: classTime(), strokes: 0, lastStroke: 0, asked: false };
-  if (students) students.lowerHands();
+  if (students) {
+    students.lowerHands();
+    students.newProblem(currentProblem(), game.lesson.index);
+  }
 }
 
 // The class's clock in seconds. It only runs while the game is being played,
@@ -531,8 +548,6 @@ function callOn(student) {
   const { text } = students.callOn(student, problem);
   say(student, text, 3.4);
   game.callTarget = null;
-  // The student turns to answer: their shadow needs a redraw or two.
-  game.poseUntil = Math.max(game.poseUntil, students.time + 1);
 }
 
 function onTap(x, y) {
@@ -885,6 +900,7 @@ function sampleAim(time) {
 
 let lastTime = 0;
 let slowFrames = 0;
+let fastFrames = 0;
 let hudKey = '';
 
 function frame(time) {
@@ -951,10 +967,14 @@ function update(dt, time) {
       },
       board.drawing ? handTarget : null,
     );
-    if (students.chairsMoving || (quality.studentShadows && (students.moving || game.studentsMoved))) shadowsChanged = true;
-    // One more update after everyone has settled, so the last pose is in.
-    game.studentsMoved = students.moving;
-    if (quality.studentShadows && seatedPosesChanged()) shadowsChanged = true;
+    if (students.chairsMoving) shadowsChanged = true;
+    // The students' sunlight shadows follow them at a steady few times a
+    // second (every frame would cost too much with a whole class; only in
+    // bursts, they would freeze and then jump).
+    if (quality.studentShadows && students.list.length && students.time >= game.nextShadow) {
+      shadowsChanged = true;
+      game.nextShadow = students.time + (students.moving ? 1 / 15 : 1 / 8);
+    }
   }
   if (shadowsChanged && renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
   if (students && playing && !game.cutAt) {
@@ -1025,22 +1045,6 @@ function update(dt, time) {
   board.update();
   updateHud(time);
   if (students) placeBubbles(time);
-}
-
-// Seated students change pose without walking anywhere: a hand goes up or
-// down, or someone called on turns to answer. While that happens, and for a
-// moment after so the final pose is in, their sunlight shadows are redrawn a
-// few times a second (a redraw every frame would cost too much).
-function seatedPosesChanged() {
-  const now = students.time;
-  for (const s of students.list) {
-    // The arm eases towards fully up (1) or down (0) and never quite gets to 1.
-    const w = s.body.hand.weight;
-    if (w > 0 && w < 0.98) game.poseUntil = Math.max(game.poseUntil, now + 0.4);
-  }
-  if (now > game.poseUntil || now < game.poseShadowAt) return false;
-  game.poseShadowAt = now + 0.25;
-  return true;
 }
 
 // In board mode the hand follows the pointer a little way past the edge of
@@ -1120,14 +1124,22 @@ function resize() {
   if (game.mode === 'board') clampView();
 }
 
-// If the device can't keep up, render at a lower resolution rather than stutter.
+// If the device can't keep up, render at a lower resolution rather than
+// stutter; when it has been comfortably fast for a while (the class has sat
+// down, say), go back up.
 function adaptQuality(dt) {
   if (game.mode !== 'walk' && game.mode !== 'board') return;
   if (dt > 1 / 34 && dt < 0.25) slowFrames += 1;
   else slowFrames = Math.max(0, slowFrames - 2);
+  fastFrames = dt < 1 / 52 ? fastFrames + 1 : 0;
   if (slowFrames > 45 && quality.pixelRatio > 0.75) {
     slowFrames = 0;
+    fastFrames = 0;
     quality.pixelRatio = Math.max(0.75, quality.pixelRatio - 0.25);
+    resize();
+  } else if (fastFrames > 600 && quality.pixelRatio < quality.bestPixelRatio) {
+    fastFrames = 0;
+    quality.pixelRatio = Math.min(quality.bestPixelRatio, quality.pixelRatio + 0.25);
     resize();
   }
 }

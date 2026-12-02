@@ -100,7 +100,7 @@ export const CHAIR = {
   seatZ: -0.0995, // centre of the seat
   backZ: -0.447, // back of the backrest
   deskFrontZ: 0.44, // the board-side edge of the desk in the same row
-  pullOut: 0.24, // how far a student pulls the chair back to sit
+  pullOut: 0.34, // how far a student pulls the chair back to sit (room for the body between seat and desk)
   sideOffset: 0.4, // standing spot beside the chair, in the gap behind it
   besideOffset: 0.36, // standing spot beside the pulled-out seat
   seatClearance: 0.085, // hip joint above the seat when sitting

@@ -460,7 +460,45 @@ export function findSeats(root) {
       },
     };
   });
+  measureDesks(root, seats);
   return seats;
+}
+
+// The left and right edges of each seat's desk top, found by looking down
+// on it (the desks are one instanced model): bags hang flat against the
+// desk's side. seat.deskEdge(+1) is the +x edge, seat.deskEdge(-1) the -x.
+function measureDesks(root, seats) {
+  const desks = [];
+  root.traverse((o) => {
+    if (o.isMesh && /desk/i.test(o.name) && !/teacher/i.test(o.name)) desks.push(o);
+  });
+  const ray = new THREE.Raycaster();
+  const down = new THREE.Vector3(0, -1, 0);
+  const from = new THREE.Vector3();
+  const onTop = (x, z) => {
+    ray.set(from.set(x, 1.2, z), down);
+    const hit = ray.intersectObjects(desks, false)[0];
+    return !!hit && Math.abs(hit.point.y - 0.79) < 0.02;
+  };
+  for (const seat of seats) {
+    const z = seat.z + 0.08;
+    const edge = (side) => {
+      if (!desks.length || !onTop(seat.x + side * 0.2, z)) return seat.x + side * 0.4;
+      // Inside at 0.2 m, outside by 0.65 m: halve the gap a few times.
+      let a = 0.2;
+      let b = 0.65;
+      if (onTop(seat.x + side * b, z)) return seat.x + side * 0.4;
+      for (let i = 0; i < 7; i++) {
+        const m = (a + b) / 2;
+        if (onTop(seat.x + side * m, z)) a = m;
+        else b = m;
+      }
+      return seat.x + side * a;
+    };
+    const lo = edge(-1);
+    const hi = edge(1);
+    seat.deskEdge = (side) => (side > 0 ? hi : lo);
+  }
 }
 
 function worldPos(o) {

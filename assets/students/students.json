@@ -4,25 +4,38 @@
       "id": "shino",
       "kind": "girl",
       "file": "shino.glb",
-      "bytes": 1860692
+      "bytes": 1860600
     },
     {
       "id": "shibu",
       "kind": "girl",
       "file": "shibu.glb",
-      "bytes": 1896712
+      "bytes": 1896616
     },
     {
       "id": "fumiriya",
       "kind": "boy",
       "file": "fumiriya.glb",
-      "bytes": 1996384
+      "bytes": 1978884
     },
     {
       "id": "hairsample",
       "kind": "boy",
       "file": "hairsample.glb",
-      "bytes": 1601644
+      "bytes": 1579364
+    },
+    {
+      "id": "hairsamplefemale",
+      "kind": "girl",
+      "file": "hairsamplefemale.glb",
+      "bytes": 1707268
+    },
+    {
+      "id": "darknessshibu",
+      "kind": "girl",
+      "file": "darknessshibu.glb",
+      "bytes": 1929104,
+      "naturalHair": 0.75
     }
   ],
   "credits": [
@@ -45,6 +58,16 @@
       "credit": "HairSample_Male, VRoid Studio sample model by pixiv (VRoid Project)",
       "licence": "CC0 1.0",
       "url": "https://raw.githubusercontent.com/madjin/vrm-samples/HEAD/vroid/beta/HairSample_Male.vrm"
+    },
+    {
+      "credit": "HairSample_Female, VRoid Studio sample model by pixiv (VRoid Project)",
+      "licence": "CC0 1.0",
+      "url": "https://raw.githubusercontent.com/madjin/vrm-samples/HEAD/vroid/beta/HairSample_Female.vrm"
+    },
+    {
+      "credit": "Darkness Shibu, VRoid Studio sample model by pixiv (VRoid Project)",
+      "licence": "CC0 1.0",
+      "url": "https://raw.githubusercontent.com/madjin/vrm-samples/HEAD/vroid/beta/Darkness_Shibu.vrm"
     },
     {
       "credit": "Universal Animation Library by Quaternius",

@@ -4,17 +4,20 @@
 //
 // This file is the director: who sits where, when each student arrives,
 // the route they take, keeping out of each other's (and the teacher's) way,
-// and the door. What a student looks like and how they move their body is
-// the business of cast.js (the `body` objects used here).
+// the door, and the lesson from the class's side (copying each problem,
+// working out answers, hands up). What a student looks like and how they
+// move their body is the business of cast.js (the `body` objects used
+// here); their bag, notebook and writing are classwork.js (`kit`).
 
 import * as THREE from './three.js';
 import { Navigator } from './navigation.js';
-import { DOOR, HALL, CHAIR, PLAYER } from './config.js';
+import { Kit, setUploadBudget } from './classwork.js';
+import { DOOR, HALL, CHAIR, PLAYER, BOARD } from './config.js';
 
 const RADIUS = 0.17; // a student, for path finding
 const BODY_RADIUS = 0.21; // a student, for the teacher bumping into them
 const WALK_SPEED = 1.05; // metres per second
-const TURN_RATE = 5.5; // radians per second
+const WALK_TURN_RATE = 3; // radians per second, while walking
 const ARRIVAL_GAP = [1.1, 1.7]; // seconds between students arriving
 const PULL_TIME = 0.55; // pulling the chair out (or tucking it in)
 const SPAWN_Z = HALL.maxZ + 0.7; // in the stairwell, out of sight
@@ -42,8 +45,13 @@ const angleTo = (from, to) => {
 
 export class Students {
   // world: from loadWorld (collision, seats, door). cast: from cast.js.
-  constructor({ scene, world, cast, onEvent = () => {} }) {
+  constructor({ scene, world, cast, onEvent = () => {}, pageScale = 1, pageUploads = 1 }) {
     this.scene = scene;
+    this.pageScale = pageScale; // notebook page resolution (1 = full)
+    this.pageUploads = pageUploads; // notebook pages sent to the graphics card per frame
+    this.problem = null; // the problem on the board: {write, answer, index}
+    this.problemWritten = false; // has the teacher started writing it up?
+    this.board = new THREE.Vector3((BOARD.xMin + BOARD.xMax) / 2, (BOARD.yMin + BOARD.yMax) / 2, BOARD.z);
     this.world = world;
     this.cast = cast;
     this.nav = new Navigator(world.collision);
@@ -72,6 +80,46 @@ export class Students {
       seat.taken = null;
       seat.approach = this.#approach(seat);
     }
+  }
+
+  // Gets the graphics card ready for the class before anyone arrives: one of
+  // each character (with an eye colour, glasses on one, a bag, notebook and
+  // pencil case) is drawn once, so their shaders are compiled and their
+  // textures sent now (behind the loading screen) rather than in the middle
+  // of the lesson. They are kept, out of sight: that keeps the shaders alive
+  // from one class to the next.
+  warmUp(renderer, camera) {
+    if (this.warm) return;
+    const seat = this.world.seats[0];
+    this.warm = this.cast.templates.map((template, i) => {
+      const s = this.#create(seat, { template, hair: '#2b221f', skin: '#ffffff', eyes: '#6b4228', glasses: i === 0 ? '#232328' : null, height: template.info.height, name: '' });
+      // Along the back of the room for this one picture.
+      const x = -2.5 + i * 0.9;
+      s.body.object.position.set(x, 0, -4.6);
+      s.body.object.visible = true;
+      s.body.update(0);
+      const nb = s.kit.notebook.object;
+      nb.position.set(x, 0.79, -4.2);
+      nb.visible = true;
+      s.kit.case.position.set(x + 0.3, 0.79, -4.2);
+      s.kit.case.visible = true;
+      s.kit.pencil.visible = true;
+      return s;
+    });
+    // A look at them (so their textures go up too), and the sun's shadows.
+    const view = camera.clone();
+    view.position.set(0, 1.4, -2.2);
+    view.lookAt(0, 0.9, -4.6);
+    view.updateMatrixWorld();
+    renderer.compile(this.scene, view);
+    renderer.shadowMap.needsUpdate = true;
+    renderer.render(this.scene, view);
+    for (const s of this.warm) {
+      s.body.object.visible = false;
+      s.kit.notebook.object.visible = false;
+      s.kit.case.visible = false;
+    }
+    renderer.shadowMap.needsUpdate = true;
   }
 
   // ---- lessons ------------------------------------------------------------------------
@@ -142,13 +190,42 @@ export class Students {
   // ---- questions ----------------------------------------------------------------------
 
   // A few seated students put their hands up, one after another.
+  // The teacher has put up a new problem (from the lesson plan): every
+  // student will copy it into their notebook and have a go at it.
+  newProblem(problem, index) {
+    this.problem = problem ? { write: problem.write, answer: problem.answer, index } : null;
+    this.problemWritten = false;
+    this.asking = false;
+  }
+
+  // The teacher is writing on the board: time to copy the problem down.
+  teacherWrote() {
+    if (!this.problem || this.problemWritten) return;
+    this.problemWritten = true;
+    for (const s of this.list) {
+      if (s.work && s.work.problem === this.problem && !s.work.copyAt) s.work.copyAt = this.time + 0.6 + Math.random() * 2.5;
+    }
+  }
+
+  // The teacher asks the class: students who have an answer put a hand up
+  // (the surer ones more readily); others may join in when they finish.
   raiseHands() {
+    this.asking = true;
     const seated = this.list.filter((s) => s.state === 'seated' && !s.handUp && !s.handAt && !s.leaving);
     shuffle(seated);
-    const n = Math.min(seated.length, 2 + Math.floor(Math.random() * 3));
-    seated.slice(0, n).forEach((s, i) => {
-      s.handAt = this.time + 0.3 + i * (0.4 + Math.random() * 0.9);
-    });
+    const ready = seated.filter((s) => !s.work || s.work.done);
+    let n = 0;
+    for (const s of ready) {
+      const keen = !s.work ? 0.5 : s.work.correct ? 0.75 : 0.35;
+      if (n >= 5 || Math.random() > keen) continue;
+      s.handAt = this.time + 0.3 + n * (0.4 + Math.random() * 0.9);
+      n += 1;
+    }
+    // Somebody always has a go.
+    if (n === 0 && seated.length) {
+      seated[0].handAt = this.time + 0.4;
+      n = 1;
+    }
     return n;
   }
 
@@ -186,23 +263,97 @@ export class Students {
 
   // The teacher calls on a student, who answers. Returns what they say.
   callOn(s, problem) {
-    const correct = Math.random() < 0.72;
     const answer = problem ? problem.answer : '';
+    // They say what they wrote down (or have a guess if they haven't yet).
+    const w = s.work && s.work.problem && s.work.problem.write === (problem && problem.write) ? s.work : null;
+    let correct;
+    let said;
+    if (w && w.done) {
+      correct = w.correct;
+      said = w.answer;
+    } else if (w && !w.copied) {
+      correct = false; // not even written down yet
+      said = '';
+    } else {
+      correct = Math.random() < s.skill * 0.8;
+      said = correct ? answer : wrongAnswer(answer);
+    }
     let text;
     if (!answer) text = 'Um... I forgot.';
-    else if (correct) text = pickOne(['It\'s ', 'I think it\'s ', '', 'Is it ']).concat(answer, pickOne(['!', '.', '?']));
-    else text = pickOne(['Um... ', 'Is it ', 'Maybe ']).concat(wrongAnswer(answer), '?');
+    else if (w && !w.done && !w.copied) text = 'Sorry, I haven\'t written it down yet!';
+    else if (correct) text = pickOne(['It\'s ', 'I think it\'s ', '', 'Is it ']).concat(said, pickOne(['!', '.', '?']));
+    else text = pickOne(['Um... ', 'Is it ', 'Maybe ']).concat(said, '?');
     if (correct && !text.endsWith('?')) text = text.replace(/[.!]$/, '!');
     this.#lowerHand(s);
-    if (correct) {
-      // Somebody got it: everyone else's hands go down.
+    if (correct && answer) {
+      // Somebody got it: everyone else's hands go down, and anyone who
+      // wrote something else puts it right.
       for (const o of this.list) {
-        if (o !== s) this.#lowerHand(o);
+        if (o === s) continue;
+        this.#lowerHand(o);
+        const ow = o.work;
+        if (ow && ow.problem === this.problem && ow.done && !ow.correct && !ow.fixAt) ow.fixAt = this.time + 0.8 + Math.random() * 2.5;
+      }
+      if (w && !w.answered) {
+        // They will write down what they said.
+        w.answer = answer;
+        w.correct = true;
       }
     }
     s.talkUntil = this.time + 2.5;
     s.body.fidget('sitTalk');
     return { text, correct };
+  }
+
+  // One student's go at the problem on the board: copy it down (once the
+  // teacher starts writing it up, or after a while anyway, as if it had
+  // been read out), think, write an answer, and put it right if someone
+  // else gives the right answer.
+  #classwork(s) {
+    if (!this.problem) return;
+    let w = s.work;
+    if (!w || w.problem !== this.problem) {
+      const correct = Math.random() < s.skill;
+      w = s.work = {
+        problem: this.problem,
+        copyAt: this.problemWritten ? this.time + 0.4 + Math.random() * 1.5 : 0,
+        latest: this.time + 14 + Math.random() * 6,
+        copied: false,
+        thinkUntil: 0,
+        answered: false,
+        done: false,
+        correct,
+        answer: correct ? this.problem.answer : wrongAnswer(this.problem.answer),
+        fixAt: 0,
+      };
+    }
+    const kit = s.kit;
+    if (!kit.onDesk) return;
+    const busy = kit.busyWriting;
+    if (!w.copied && ((w.copyAt && this.time >= w.copyAt) || this.time >= w.latest)) {
+      w.copied = true;
+      // "3) 36 ÷ 9 = " to be followed by the answer on the same line; a
+      // worded problem gets its answer after an arrow.
+      const text = w.problem.write.trim();
+      const blank = /=\s*\?$/.test(text);
+      kit.copy(`${w.problem.index + 1}) ${blank ? text.replace(/\?$/, '').trimEnd() + ' ' : text + ' → '}`);
+    } else if (w.copied && !w.answered && !busy) {
+      // Working it out (the weaker the student, the longer it takes).
+      if (!w.thinkUntil) w.thinkUntil = this.time + 1 + Math.random() * 5 * (1.35 - s.skill);
+      else if (this.time >= w.thinkUntil) {
+        w.answered = true;
+        kit.answer(w.answer);
+      }
+    } else if (w.answered && !w.done && !busy) {
+      w.done = true;
+      // The teacher already asked: put a hand up now there is an answer.
+      if (this.asking && !s.handUp && !s.handAt && Math.random() < (w.correct ? 0.6 : 0.3)) s.handAt = this.time + 0.4 + Math.random();
+    } else if (w.done && w.fixAt && this.time >= w.fixAt && !busy) {
+      w.fixAt = 0;
+      w.correct = true;
+      w.answer = w.problem.answer;
+      kit.fix(w.answer);
+    }
   }
 
   #lowerHand(s) {
@@ -234,6 +385,7 @@ export class Students {
     this.time += dt;
     this.teacher = teacher;
     this.focus = focus;
+    setUploadBudget(this.pageUploads);
 
     // Bring in a waiting class once the last one has gone.
     if (this.pending && !this.list.some((s) => s.leaving)) {
@@ -313,7 +465,7 @@ export class Students {
     const body = this.cast.create(look);
     body.object.visible = false;
     this.scene.add(body.object);
-    return {
+    const s = {
       id: this.nextId++,
       name: look.name,
       body,
@@ -344,7 +496,12 @@ export class Students {
       lookTarget: new THREE.Vector3(),
       lookUntil: 0,
       lookKind: 'teacher',
+      skill: 0.5 + Math.random() * 0.45, // how often they get the answer right
+      work: null, // this student's go at the problem on the board
+      kit: null,
     };
+    s.kit = new Kit(s, this.scene, { pageScale: this.pageScale });
+    return s;
   }
 
   #remove(s) {
@@ -353,6 +510,7 @@ export class Students {
       s.seat.taken = null;
     }
     this.scene.remove(s.body.object);
+    s.kit.dispose();
     s.body.dispose();
   }
 
@@ -389,6 +547,7 @@ export class Students {
         } else if (s.leaving && !s.goingOut) this.#leaveFromHere(s);
         else if (this.#arrived(s)) {
           s.state = 'faceBoard';
+          this.#startTurn(s, 0);
         } else if (s.blockedByTeacher > 1.6) {
           this.#replan(s);
         }
@@ -398,11 +557,16 @@ export class Students {
         else this.#askTeacher(s);
         break;
       case 'faceBoard':
-        if (Math.abs(angleTo(s.heading, 0)) < 0.06) {
+        if (!s.turn && this.#teacherIn(s, [s.seat.beside(s.side)])) {
+          // Someone (the teacher) is standing where the chair would go.
+          s.blockedByTeacher = (s.blockedByTeacher || 0) + dt;
+          this.#askTeacher(s);
+        } else if (!s.turn) {
           s.heading = 0;
           s.state = 'pullChair';
           s.timer = 0;
           this.onEvent('chair', s);
+          s.kit.hangBag(s.seat, s.side, PULL_TIME + STEP_TIME);
         }
         break;
       case 'pullChair':
@@ -415,6 +579,7 @@ export class Students {
           s.from = { x: s.x, z: s.z };
           s.to = s.seat.beside(s.side);
           s.duration = STEP_TIME;
+          this.#steps(s, s.to, false, [0.02, 0.45, 0.4, 0.9], 0.05);
         }
         break;
       case 'stepIn':
@@ -426,6 +591,8 @@ export class Students {
           s.from = { x: s.x, z: s.z };
           s.to = s.body.seatedRoot(s.seat);
           s.duration = s.body.sitDown();
+          s.body.desk = { top: 0.79, edgeZ: s.seat.z - 0.28 }; // the desk in front
+          this.#steps(s, s.to, true, [0.05, 0.42, 0.3, 0.72], 0.08);
         }
         break;
       case 'sitDown':
@@ -434,16 +601,27 @@ export class Students {
           s.state = 'seated';
           s.body.sitIdle();
           this.onEvent('seated', s);
+          if (!s.leaving) s.kit.unpack(s.seat);
         }
         break;
       case 'seated':
-        if (s.leaving && this.time >= s.leaveAt) {
+        if (s.leaving && this.time >= s.leaveAt && s.kit.packed && this.#teacherIn(s, [s.seat.beside(s.side), s.seat.side(s.side)])) {
+          // The teacher is standing where they would get up into: wait (and ask).
+          s.blockedByTeacher = (s.blockedByTeacher || 0) + dt;
+          this.#askTeacher(s);
+        } else if (s.leaving && this.time >= s.leaveAt && !s.kit.packed) {
+          // Pack up first.
+          this.#lowerHand(s);
+          s.kit.pack();
+        } else if (s.leaving && this.time >= s.leaveAt) {
           this.#lowerHand(s);
           s.state = 'standUp';
           s.timer = 0;
           s.from = { x: s.x, z: s.z };
           s.to = s.seat.beside(s.side);
           s.duration = s.body.standUp();
+          s.body.plantFeet();
+          this.#steps(s, s.to, false, [0.05, 0.4, 0.3, 0.7], 0.08);
         } else if (this.time >= s.fidgetAt) {
           s.fidgetAt = this.time + 4 + Math.random() * 9;
           if (!s.handUp && this.time > s.talkUntil) s.body.fidget();
@@ -456,15 +634,18 @@ export class Students {
           s.body.sitIdle();
         }
         if (s.handUp && this.time > s.handUntil) this.#lowerHand(s);
+        if (!s.leaving) this.#classwork(s);
         break;
       case 'standUp':
         s.timer += dt;
         if (s.timer >= s.duration) {
           s.state = 'stepOut';
+          s.body.desk = null;
           s.timer = 0;
           s.from = { x: s.x, z: s.z };
           s.to = s.seat.side(s.side);
           s.duration = STEP_TIME;
+          this.#steps(s, s.to, false, [0.02, 0.45, 0.4, 0.9], 0.05);
         }
         break;
       case 'stepOut':
@@ -473,6 +654,7 @@ export class Students {
           s.state = 'pushChair';
           s.timer = 0;
           this.onEvent('chair', s);
+          s.kit.shoulderBag(PULL_TIME + 0.25);
         }
         break;
       case 'pushChair':
@@ -582,20 +764,81 @@ export class Students {
   }
 
   // Way point following: true once the last point is reached.
+  // Is the teacher within reach of any of these spots?
+  #teacherIn(s, spots) {
+    const t = this.teacher;
+    return t && t.present && spots.some((p) => Math.hypot(p.x - t.x, p.z - t.z) < 0.5);
+  }
+
+  // Turns the student on the spot to `heading`, stepping round.
+  #startTurn(s, heading) {
+    const by = angleTo(s.heading, heading);
+    const duration = clamp(Math.abs(by) / 2.2, 0.3, 1.2);
+    s.turn = { from: s.heading, by, time: 0, duration };
+    const body = s.body;
+    body.plantFeet();
+    // The foot on the side it turns towards goes first (turning to a larger
+    // heading is turning left).
+    const lead = by > 0 ? 'left' : 'right';
+    const trail = lead === 'left' ? 'right' : 'left';
+    const to = s.heading + by;
+    body.step(lead, body.footAt(lead, s.x, s.z, to), 0, duration * 0.55, 0.05);
+    body.step(trail, body.footAt(trail, s.x, s.z, to), duration * 0.4, duration * 0.95, 0.05);
+  }
+
+  // Steps both feet to where they belong with the body at `to` (seated or
+  // standing), facing the board: the foot on the side of the move first.
+  // `t`: start and end of each step as fractions of s.duration.
+  #steps(s, to, seated, t, lift) {
+    const body = s.body;
+    body.plantFeet();
+    const d = s.duration;
+    // Facing +Z, the body's right is -X.
+    const lead = to.x < s.x ? 'right' : 'left';
+    const trail = lead === 'left' ? 'right' : 'left';
+    body.step(lead, body.footAt(lead, to.x, to.z, 0, seated), t[0] * d, t[1] * d, lift);
+    body.step(trail, body.footAt(trail, to.x, to.z, 0, seated), t[2] * d, t[3] * d, lift);
+  }
+
+  // The point `reach` metres further along the student's path (or its end).
+  #ahead(s, reach) {
+    let x = s.x;
+    let z = s.z;
+    let left = reach;
+    for (let i = s.pathIndex; i < s.path.length; i++) {
+      const p = s.path[i];
+      const len = Math.hypot(p.x - x, p.z - z);
+      if (len >= left) return { x: x + ((p.x - x) / len) * left, z: z + ((p.z - z) / len) * left };
+      left -= len;
+      x = p.x;
+      z = p.z;
+    }
+    return { x, z };
+  }
+
   #arrived(s) {
     if (s.routeGoal) return false;
     const last = s.path[s.path.length - 1];
-    return !last || (s.pathIndex >= s.path.length - 1 && Math.hypot(last.x - s.x, last.z - s.z) < 0.04);
+    const near = s.state === 'hallIn' ? 0.12 : 0.04; // in through the door without stopping
+    return !last || (s.pathIndex >= s.path.length - 1 && Math.hypot(last.x - s.x, last.z - s.z) < near);
   }
 
   // Moves a walking student along their path.
   #move(s, dt) {
     const walking = WALKING.has(s.state);
     s.waitFor = null;
+    // Turning on the spot, stepping round.
+    if (s.turn) {
+      const t = s.turn;
+      t.time += dt;
+      const f = smooth(clamp(t.time / t.duration, 0, 1));
+      s.heading = t.from + t.by * f;
+      s.speed = 0;
+      if (t.time >= t.duration) s.turn = null;
+      return;
+    }
     if (s.state === 'faceBoard') {
-      const d = angleTo(s.heading, 0);
-      s.heading += clamp(d, -TURN_RATE * dt, TURN_RATE * dt);
-      s.speed = Math.max(0, s.speed - dt * 4);
+      s.speed = 0;
       return;
     }
     if (s.state === 'sitDown' || s.state === 'standUp') {
@@ -617,7 +860,7 @@ export class Students {
       s.x = s.from.x + (s.to.x - s.from.x) * k;
       s.z = s.from.z + (s.to.z - s.from.z) * k;
       s.heading = 0;
-      s.speed = (s.state === 'stepIn' ? 1 : -1) * (len / s.duration) * 6 * t * (1 - t);
+      s.speed = 0; // the feet step (see #steps), so no walking on the spot
       return;
     }
     if (!walking) {
@@ -625,10 +868,13 @@ export class Students {
       return;
     }
 
-    // Next way point.
+    // Next way point: on reaching this one, or a little early when the
+    // straight way to the next one is clear of furniture for the whole body
+    // (cutting the corner otherwise takes a skirt or a hand through a desk).
     while (s.pathIndex < s.path.length - 1) {
       const p = s.path[s.pathIndex];
-      if (Math.hypot(p.x - s.x, p.z - s.z) < 0.1) s.pathIndex++;
+      const d = Math.hypot(p.x - s.x, p.z - s.z);
+      if (d < 0.06 || (d < 0.25 && this.nav.clearLine(s, s.path[s.pathIndex + 1], BODY_RADIUS, []))) s.pathIndex++;
       else break;
     }
     const target = s.path[s.pathIndex];
@@ -640,6 +886,17 @@ export class Students {
     const dz = target.z - s.z;
     const dist = Math.hypot(dx, dz);
     const last = s.pathIndex === s.path.length - 1;
+    if (s.body.legsOn) {
+      // Setting off from standing: turn round on the spot first if the way
+      // lies well off to one side; then let the walk move the feet.
+      const off = angleTo(s.heading, Math.atan2(dx, dz));
+      if (Math.abs(off) > 0.5 && dist > 0.05) {
+        this.#startTurn(s, s.heading + off);
+        s.speed = 0;
+        return;
+      }
+      s.body.releaseFeet();
+    }
     if (last && dist < 0.04) {
       s.x = target.x;
       s.z = target.z;
@@ -647,12 +904,22 @@ export class Students {
       return;
     }
 
-    // Turn towards it; slow down for sharp turns and at the end.
-    const want = Math.atan2(dx, dz);
+    // Face a point a little way along the path (so the body starts round a
+    // corner before reaching it); nearing the seat, come round to face the
+    // board while still walking. Slow down for sharp turns and at the end.
+    const ahead = this.#ahead(s, 0.5);
+    // How far there still is to go, along the rest of the path.
+    let remaining = dist;
+    for (let i = s.pathIndex + 1; i < s.path.length; i++) remaining += Math.hypot(s.path[i].x - s.path[i - 1].x, s.path[i].z - s.path[i - 1].z);
+    let want = Math.atan2(ahead.x - s.x, ahead.z - s.z);
+    if (s.state === 'walk' && !s.leaving && !s.goingOut && remaining < 0.7) want += angleTo(want, 0) * smooth(1 - remaining / 0.7);
     const turn = angleTo(s.heading, want);
-    s.heading += clamp(turn, -TURN_RATE * dt, TURN_RATE * dt);
-    let speed = WALK_SPEED * clamp(1.15 - Math.abs(turn) / 1.4, 0.1, 1);
-    if (last) speed = Math.min(speed, 0.15 + dist * 1.6);
+    s.heading += clamp(turn, -WALK_TURN_RATE * dt, WALK_TURN_RATE * dt);
+    const bend = Math.abs(angleTo(s.heading, Math.atan2(dx, dz)));
+    let speed = WALK_SPEED * clamp(1.15 - Math.max(Math.abs(turn), bend * 0.6) / 1.4, 0.1, 1);
+    // Brake for the end of the way, except at the door on the way in (the
+    // route to the seat carries straight on from there).
+    if (s.state !== 'hallIn') speed = Math.min(speed, 0.15 + remaining * 1.6);
     speed *= this.#giveWay(s, dt, dx / dist, dz / dist, speed);
     s.speed += (speed - s.speed) * (1 - Math.exp(-8 * dt));
 
@@ -814,6 +1081,10 @@ export class Students {
     else if (s.state === 'walk' && this.teacher.present && Math.random() < 0.002) s.glance = this.time + 1.5;
     if (!look && s.glance > this.time && this.teacher.present) look = this.#teacherHead();
     body.lookAt(look);
+    if (s.state === 'waiting') return; // not here yet (and out of sight)
+    // The bag, notebook and writing (which may want the eyes and hands).
+    const free = s.state === 'seated' && !s.handUp && !s.handAt && this.time >= s.talkUntil;
+    s.kit.update(dt, free, Math.hypot(s.x - this.teacher.x, s.z - this.teacher.z), this.focus || this.board);
     body.update(dt);
   }
 
@@ -828,7 +1099,10 @@ export class Students {
       const r = Math.random();
       s.lookKind = r < 0.8 ? 'lesson' : r < 0.91 ? 'notes' : r < 0.96 ? 'neighbour' : 'window';
       s.lookUntil = this.time + (s.lookKind === 'lesson' ? 4 + Math.random() * 7 : 1 + Math.random() * 1.8);
-      if (s.lookKind === 'notes') s.lookTarget.set(s.seat.x + (Math.random() - 0.5) * 0.2, 0.79, s.seat.z + 0.35);
+      if (s.lookKind === 'notes') {
+        if (s.kit.onDesk) s.kit.notebook.object.getWorldPosition(s.lookTarget);
+        else s.lookTarget.set(s.seat.x + (Math.random() - 0.5) * 0.2, 0.79, s.seat.z + 0.35);
+      }
       if (s.lookKind === 'window') s.lookTarget.set(4.0, 1.6, s.seat.z + (Math.random() - 0.5) * 2);
       if (s.lookKind === 'neighbour') s.lookTarget.set(s.seat.x + (Math.random() < 0.5 ? -1.8 : 1.8), 1.05, s.seat.z);
     }
